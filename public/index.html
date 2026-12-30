@@ -32,14 +32,16 @@
       <span class="title">風格</span>
       <div class="segmented flush" id="style" role="radiogroup" aria-label="風格">
         <button data-value="square">方塊（最佳化）</button>
-        <button data-value="hand">手繪排版</button>
+        <button data-value="hand">點陣排版</button>
       </div>
     </section>
 
     <section class="only-hand">
       <label class="title" for="message">寫在碼裡的字（中文、英數都可以）</label>
       <input id="message" type="text" maxlength="24" value="掃我" spellcheck="false" autocomplete="off">
-      <label class="check"><input id="doodles" type="checkbox" checked> 加上塗鴉</label>
+      <label class="check"><input id="doodles" type="checkbox" checked> 加上點陣圖案</label>
+      <label class="title" for="shape">其餘模組</label>
+      <select id="shape"><option value="dots">圓點（字與圖案較突出）</option><option value="squares">方塊</option></select>
       <button id="reroll" class="wide">換一張</button>
     </section>
 

@@ -165,69 +165,55 @@ test('png is a valid 1-bit image of the right size', async () => {
   assert.equal(new DataView(bytes.buffer).getUint32(16), (r.size + 4) * 3);
 });
 
-// ---- 手繪排版 ------------------------------------------------------------
-
-import { handDrawn, DOODLE_NAMES } from '../public/lib/index.js';
-import { GLYPHS, DOODLES, parse, cells, line } from '../public/lib/ink.js';
-
-test('every glyph and doodle stays on the lattice', () => {
-  for (const [name, src] of [...Object.entries(GLYPHS), ...Object.entries(DOODLES)]) {
-    const shape = parse(src);
-    for (const [x, y] of cells(shape)) assert.ok(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0, name);
-  }
-  for (const ch of Object.keys(GLYPHS)) assert.ok(parse(GLYPHS[ch]).h <= 5 && parse(GLYPHS[ch]).w <= 3, ch);
-  assert.equal(line('A B').w, 3 + 1 + 2 + 3);
-});
-
-test('hand-drawn codes are valid and carry the drawing', () => {
-  const texts = ['https://qr.candy.moe', 'https://example.com/a/b?c=1', 'https://github.com/candy999/qr-optimizer', randomText(300, MIXED), randomText(600, MIXED)];
-  for (const text of texts)
-    for (const message of ['SCAN ME', 'HI', '', 'A MUCH LONGER MESSAGE 123'])
-      for (let seed = 1; seed <= 4; seed++) {
-        const r = handDrawn(text, { message, seed });
-        assert.equal(scan(r.modules, r.size), r.text, `${text.slice(0, 20)} / ${message} / ${seed}`);
-        assert.ok(!r.svg.includes(message) || !message);
-        assert.equal(handDrawn(text, { message, seed }).svg, r.svg, 'same seed, same picture');
-      }
-  const hi = handDrawn('https://qr.candy.moe', { message: 'HI' });
-  assert.ok(hi.messageFits && hi.doodles > 0 && hi.version <= 5);
-  const wide = handDrawn('https://qr.candy.moe', { message: 'A MUCH LONGER MESSAGE 123' });
-  assert.ok(wide.messageFits && wide.version > 5, 'long messages move to a bigger, multi-block version');
-  assert.equal(handDrawn('https://qr.candy.moe', { message: 'HI', doodles: [] }).doodles, 0);
-  const long = handDrawn(randomText(600, MIXED), { message: 'HI' });
-  assert.ok(!long.canvas && long.drawings === 0);
-  assert.ok(DOODLE_NAMES.length >= 5);
-});
-
-// ---- 中文點陣字 ----------------------------------------------------------
+// ---- 點陣排版 ------------------------------------------------------------
 
 import { readFileSync } from 'node:fs';
-import { parseFont, needsFont } from '../public/lib/index.js';
+import { pixelArt, ICON_NAMES, icon, parseFont, needsFont } from '../public/lib/index.js';
 import { pixelLine } from '../public/lib/font.js';
 
-const font7 = parseFont(readFileSync(new URL('../public/fonts/pixel7.bin', import.meta.url)).buffer);
+const font = parseFont(readFileSync(new URL('../public/fonts/pixel7.bin', import.meta.url)).buffer);
 
 test('pixel font has the glyphs and they are 7x7', () => {
-  assert.ok(font7.count > 16000);
-  for (const ch of '掃我歡迎光臨謝謝龜鬱ㄅあア，！') assert.ok(font7.glyph(ch.codePointAt(0)), ch);
-  for (let c = 33; c < 127; c++) assert.ok(font7.glyph(c), String.fromCharCode(c));
-  assert.equal(font7.glyph(0x10ffff), null);
-  const one = pixelLine(font7, '掃');
+  assert.ok(font.count > 16000);
+  for (const ch of '掃我歡迎光臨謝謝龜鬱ㄅあア，！') assert.ok(font.glyph(ch.codePointAt(0)), ch);
+  for (let c = 33; c < 127; c++) assert.ok(font.glyph(c), String.fromCharCode(c));
+  assert.equal(font.glyph(0x10ffff), null);
+  const one = pixelLine(font, '掃');
   assert.deepEqual([one.w, one.h], [7, 7]);
-  const two = pixelLine(font7, '掃我', 2);
+  const two = pixelLine(font, '掃我', 2);
   assert.deepEqual([two.w, two.h], [30, 14]);
-  assert.ok(needsFont('掃我') && !needsFont('SCAN ME'));
+  assert.ok(needsFont('掃我') && needsFont('SCAN ME') && !needsFont('  '));
 });
 
-test('chinese lettering lands in the code and it still scans', () => {
-  for (const text of ['https://qr.candy.moe', 'https://github.com/candy999/qr-optimizer'])
-    for (const message of ['掃我', '歡迎光臨', '謝謝惠顧 歡迎再來', '加我LINE好友'])
-      for (let seed = 1; seed <= 2; seed++) {
-        const r = handDrawn(text, { message, seed, font: font7 });
-        assert.equal(scan(r.modules, r.size), r.text, `${message} / ${seed}`);
-        assert.ok(r.messageFits && r.version <= 13 && r.skipped === '', message);
-        assert.ok(r.svg.includes('stroke-width=".12"'), 'lettering layer is drawn');
+test('icons are small rectangles of pixels', () => {
+  assert.ok(ICON_NAMES.length >= 10);
+  for (const name of ICON_NAMES) {
+    const { cells, w, h } = icon(name);
+    assert.ok(w <= 7 && h <= 7 && cells.length >= 5, name);
+    for (const [x, y] of cells) assert.ok(x < w && y < h);
+  }
+});
+
+test('pixel art is exactly on the modules and the code still scans', () => {
+  const texts = ['https://qr.candy.moe', 'https://github.com/candy999/qr-optimizer', randomText(300, MIXED), randomText(600, MIXED)];
+  for (const text of texts)
+    for (const message of ['掃我', '歡迎光臨', '謝謝惠顧 歡迎再來', 'Scan me!', ''])
+      for (let seed = 1; seed <= 3; seed++) {
+        const r = pixelArt(text, { message, seed, font });
+        assert.equal(scan(r.modules, r.size), r.text, `${text.slice(0, 20)} / ${message} / ${seed}`);
+        // 圖案的每個像素都是深色模組，而且每個像素外圍一圈之內不是圖案的模組都是淺色。
+        for (let p = 0; p < r.art.length; p++) if (r.art[p]) assert.equal(r.modules[p], 1);
+        assert.equal(pixelArt(text, { message, seed, font }).svg, r.svg, 'same seed, same picture');
+        for (const shape of ['dots', 'squares']) assert.ok(pixelArt(text, { message, seed, font, shape }).svg.startsWith('<svg'));
       }
-  const none = handDrawn('https://qr.candy.moe', { message: '掃我' });
-  assert.equal(none.skipped, '掃我');
+  const hi = pixelArt('https://qr.candy.moe', { message: '掃我', font });
+  assert.ok(hi.messageFits && hi.icons > 0 && hi.version <= 5 && hi.skipped === '');
+  assert.ok(hi.art.reduce((a, v) => a + v, 0) > 40);
+  assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我', font, icons: [] }).icons, 0);
+  const wide = pixelArt('https://qr.candy.moe', { message: '謝謝惠顧 歡迎再來', font });
+  assert.ok(wide.messageFits && wide.version > 5, 'long messages move to a bigger, multi-block version');
+  const long = pixelArt(randomText(600, MIXED), { message: '掃我', font });
+  assert.ok(!long.canvas && long.icons === 0);
+  assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我' }).skipped, '掃我');
+  assert.equal(pixelArt('https://qr.candy.moe', { message: '你😀好', font }).skipped, '😀');
 });

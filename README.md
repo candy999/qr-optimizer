@@ -24,25 +24,27 @@
 | `https://github.com/candy999/qr-optimizer` | 3,233 B | 1,509 B | 1,164 B |
 | 700 個字元 | 29,866 B | 12,270 B | 9,286 B |
 
-## 手繪排版
+## 點陣排版
 
-另一種風格：把一句話和幾個塗鴉排進 QR 裡，整張碼用麥克筆的筆觸畫出來。
+把一句話和幾個點陣小圖直接排進 QR 裡。**每個像素剛好是一個模組**，和碼的格子完全對齊。
 
-資料後面的填充位元，每一個都對應矩陣上的一個模組，顏色可以直接指定。這些模組就是畫布：字與塗鴉經過的設成深色，其餘設成淺色，糾錯碼字照算（`lib/hand.js`）。和上面的最佳化一樣，不犧牲任何糾錯碼字。
+資料後面的填充位元，每一個都對應矩陣上的一個模組，顏色可以直接指定。這些模組就是畫布：字與圖案的像素設成深色，其餘設成淺色，糾錯碼字照算（`lib/pixelart.js`）。和上面的最佳化一樣，不犧牲任何糾錯碼字。
 
-- **中文字**用 7×7 點陣字（`lib/font.js`），字形取自 [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)：一萬三千多個漢字，加上注音、假名與標點。一個像素就是一個模組。字型資料約 200 KB，訊息裡有中文時才下載。
-- **純英數**的訊息用筆畫字（`lib/ink.js`）：畫在模組中心構成的格點上，筆畫只走水平、垂直與 45 度。可寫 A–Z、0–9 與 `!?.:-+/`。
-- 版本自動選：從放得下內容的最小版本往上找，直到字寫得下，最大到版本 13。版本 1–5 只有一個 RS 區塊，畫布是一整片；更大的版本碼字交錯擺放，排版只用四周都可控的位置。
-- 同一個 `seed` 永遠畫出同一張；換一個數字就換一張。
+- **文字**用 7×7 點陣字（`lib/font.js`），字形取自 [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)：一萬三千多個漢字，加上注音、假名、英數與標點。字型資料約 200 KB，有字要寫時才下載。
+- **圖案**是 `lib/icons.js` 裡的點陣小圖（愛心、星星、皇冠、貓……），要加新的只要畫幾行 `#`。
+- 字與圖案一律是方塊；其餘的模組可以畫成圓點（圖案比較跳得出來）或方塊。
+- 版本自動選：從放得下內容的最小版本往上找，直到字寫得下，最大到版本 13。
+- 同一個 `seed` 永遠排出同一張；換一個數字就換一張。
 
 ```js
-import { handDrawn, loadFont } from './public/lib/index.js';
-
-handDrawn('https://example.com', { message: 'SCAN ME', seed: 1 }).svg;
+import { pixelArt, loadFont } from './public/lib/index.js';
 
 const font = await loadFont(); // 瀏覽器；Node 裡用 parseFont(fs.readFileSync('public/fonts/pixel7.bin').buffer)
-handDrawn('https://example.com', { message: '掃我', font }).svg;
+const r = pixelArt('https://example.com', { message: '掃我', font, shape: 'dots', seed: 1 });
+r.svg; r.modules; r.art; // art：哪些模組是字與圖案
 ```
+
+內容太長（等級 L 超過版本 13）時沒有畫布，只輸出一般的碼。開發時把樣本在瀏覽器裡畫成多種尺寸再用 jsQR 解碼，全部通過；實機與印刷請自行再測。
 
 ## 怎麼做到的
 
@@ -98,13 +100,12 @@ npm run dev    # http://localhost:8788
 - 最佳化後的填充區常是整片淺色，不符合規格書對遮罩的建議（那是為了幫助老舊掃描器）。測試以 jsQR 解碼驗證；實際上線前請用你的目標設備掃過一次，若要給老舊設備掃，請用「標準」。
 - 「智慧」大小寫會讓掃出來的網址顯示成 `HTTPS://EXAMPLE.COM/path`。連到的地方相同，介意外觀就選「原樣」。
 - 不支援漢字（Kanji）模式與 ECI；非 ASCII 文字以 UTF-8 位元組編碼。
-- 手繪風格的筆觸是圓的，比方塊難掃一點。開發時把 600 多張樣本（含中文與版本 13）在瀏覽器裡畫成多種尺寸再用 jsQR 解碼，全部通過；這項檢查需要瀏覽器，不在 `npm test` 裡。
 
 ## 致謝
 
 - Russ Cox 的 [QArt Codes](https://research.swtch.com/qart)
 - [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)（《字言字語》）：中文點陣字形
-- [Doodle QR](https://qr.arman.wtf/)：手繪風格與「把同一招用在別的目標上」的靈感來源。這裡的排版引擎、字型與塗鴉都是重新寫的
+- [Doodle QR](https://qr.arman.wtf/)：把畫面排進填充位元的靈感來源。這裡的排版、圖案與程式都是另外寫的。
 
 ## 授權
 

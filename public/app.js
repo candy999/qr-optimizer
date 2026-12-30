@@ -1,4 +1,4 @@
-import { optimize, handDrawn, loadFont, needsFont, png } from './lib/index.js';
+import { optimize, pixelArt, loadFont, needsFont, png } from './lib/index.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -30,7 +30,7 @@ for (const group of ['style', 'caseMode', 'objective', 'level']) {
   show();
 }
 document.querySelector('.app').dataset.style = state.style;
-for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles'])
+for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles', 'shape'])
   $(id).addEventListener('input', () => update());
 $('reroll').addEventListener('click', () => {
   state.seed++;
@@ -45,7 +45,8 @@ const options = () => ({
   background: $('background').checked,
   crisp: $('crisp').checked,
   message: $('message').value,
-  doodles: $('doodles').checked ? undefined : [],
+  icons: $('doodles').checked ? undefined : [],
+  shape: $('shape').value,
 });
 
 // ---- 計算 ----------------------------------------------------------------
@@ -74,7 +75,7 @@ function update() {
     if (worker) return worker.postMessage(job);
     const o = job.options;
     Promise.resolve(o.style === 'hand' && needsFont(o.message) ? loadFont() : undefined)
-      .then((font) => (o.style === 'hand' ? handDrawn(job.text, { ...o, font }) : optimize(job.text, o)))
+      .then((font) => (o.style === 'hand' ? pixelArt(job.text, { ...o, font }) : optimize(job.text, o)))
       .then(
         (result) => job.id === latest && finish({ result }),
         (error) => job.id === latest && finish({ error: error.message }),
@@ -118,7 +119,7 @@ function finish({ result: r, error }) {
   if (r.baseline && state.objective !== 'standard' && !r.freeBits)
     notes.push('這段內容剛好填滿這個版本，沒有可調的位元，只能從遮罩與畫法下手。');
   if (!r.baseline) {
-    if (!r.canvas) notes.push('內容太長，沒有空間排版，只套用手繪筆觸。縮短內容就能寫字和畫塗鴉。');
+    if (!r.canvas) notes.push('內容太長，沒有空間排版。縮短內容就能寫字和放圖案。');
     else if (!r.messageFits) notes.push('字寫不下，已省略。試試更短的字，或縮短內容。');
     else if (r.skipped) notes.push(`字型裡沒有「${r.skipped}」，已略過。`);
   }
@@ -145,8 +146,8 @@ function squareStats(r) {
 function handStats(r) {
   return [
     ['版本', `v${r.version}`, [`${r.size}×${r.size}，等級 ${r.level}，遮罩 ${r.mask}`]],
-    ['SVG 大小', `${fmt(r.bytes)} B`, ['手繪筆觸']],
-    ['塗鴉', fmt(r.doodles), [r.canvas ? '畫在填充區' : '沒有畫布']],
+    ['SVG 大小', `${fmt(r.bytes)} B`, ['點陣排版']],
+    ['圖案', fmt(r.icons), [r.canvas ? '每個像素就是一個模組' : '沒有畫布']],
     ['糾錯', '完整', ['沒有犧牲任何碼字']],
   ];
 }
@@ -169,7 +170,7 @@ $('savePng').addEventListener('click', async () => {
     const bytes = await png(result.modules, result.size, { scale, margin, background });
     return save(new Blob([bytes], { type: 'image/png' }), 'qr.png');
   }
-  // 手繪的筆觸不是方格，交給瀏覽器把 SVG 畫成點陣圖。
+  // 圓點不是方格，交給瀏覽器把 SVG 畫成點陣圖。
   const image = new Image();
   image.src = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
   await image.decode();

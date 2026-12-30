@@ -41,8 +41,8 @@ export function loadFont(url = new URL('../fonts/pixel7.bin', import.meta.url)) 
   return loading;
 }
 
-/** 這段字需要點陣字型嗎？（有 ASCII 以外的字元） */
-export const needsFont = (message) => /[^\x00-\x7f]/.test(message ?? '');
+/** 這段字需要點陣字型嗎？（有任何要寫的字） */
+export const needsFont = (message) => !!(message ?? '').trim();
 
 /** 一行字 → 像素座標。不認得的字元略過；結果裁掉四周的空白。 */
 export function pixelLine(font, text, scale = 1) {
@@ -61,7 +61,7 @@ export function pixelLine(font, text, scale = 1) {
           for (let v = 0; v < scale; v++) for (let u = 0; u < scale; u++) cells.push([x + k * scale + u, y * scale + v]);
     x += g.advance * scale;
   }
-  if (!cells.length) return { cells, strokes: [], w: 0, h: 0 };
+  if (!cells.length) return { cells, w: 0, h: 0 };
   const x0 = Math.min(...cells.map((c) => c[0]));
   const y0 = Math.min(...cells.map((c) => c[1]));
   for (const c of cells) {
@@ -70,7 +70,6 @@ export function pixelLine(font, text, scale = 1) {
   }
   return {
     cells,
-    strokes: [],
     w: Math.max(...cells.map((c) => c[0])) + 1,
     h: Math.max(...cells.map((c) => c[1])) + 1,
   };
