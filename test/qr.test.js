@@ -170,6 +170,7 @@ test('png is a valid 1-bit image of the right size', async () => {
 import { readFileSync } from 'node:fs';
 import { pixelArt, ICON_NAMES, icon, parseFont, needsFont } from '../public/lib/index.js';
 import { pixelLine } from '../public/lib/font.js';
+import { PALETTE } from '../public/lib/pixelart.js';
 
 const font = parseFont(readFileSync(new URL('../public/fonts/pixel7.bin', import.meta.url)).buffer);
 
@@ -186,10 +187,10 @@ test('pixel font has the glyphs and they are 7x7', () => {
 });
 
 test('icons are small rectangles of pixels', () => {
-  assert.ok(ICON_NAMES.length >= 10);
+  assert.ok(ICON_NAMES.length >= 35);
   for (const name of ICON_NAMES) {
     const { cells, w, h } = icon(name);
-    assert.ok(w <= 7 && h <= 7 && cells.length >= 5, name);
+    assert.ok(w <= 7 && h <= 7 && cells.length >= 1, name);
     for (const [x, y] of cells) assert.ok(x < w && y < h);
   }
 });
@@ -203,11 +204,14 @@ test('pixel art is exactly on the modules and the code still scans', () => {
         assert.equal(scan(r.modules, r.size), r.text, `${text.slice(0, 20)} / ${message} / ${seed}`);
         // 圖案的每個像素都是深色模組，而且每個像素外圍一圈之內不是圖案的模組都是淺色。
         for (let p = 0; p < r.art.length; p++) if (r.art[p]) assert.equal(r.modules[p], 1);
+        assert.ok(!/stroke|d="[^"]*[QCAqca]/.test(r.svg), 'squares only, no curves or strokes');
         assert.equal(pixelArt(text, { message, seed, font }).svg, r.svg, 'same seed, same picture');
-        for (const shape of ['dots', 'squares']) assert.ok(pixelArt(text, { message, seed, font, shape }).svg.startsWith('<svg'));
+        assert.ok(!pixelArt(text, { message, seed, font, color: false }).svg.includes(PALETTE[0]));
       }
   const hi = pixelArt('https://qr.candy.moe', { message: '掃我', font });
-  assert.ok(hi.messageFits && hi.icons > 0 && hi.version <= 5 && hi.skipped === '');
+  assert.ok(hi.messageFits && hi.icons >= 4 && hi.skipped === '');
+  const lively = pixelArt('https://qr.candy.moe', { font });
+  assert.ok(lively.icons >= 8 && lively.svg.includes(PALETTE[0]), 'icons fill the canvas');
   assert.ok(hi.art.reduce((a, v) => a + v, 0) > 40);
   assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我', font, icons: [] }).icons, 0);
   const wide = pixelArt('https://qr.candy.moe', { message: '謝謝惠顧 歡迎再來', font });

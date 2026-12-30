@@ -7,12 +7,12 @@
 // 版本 1–5（等級 L）只有一個 RS 區塊，畫布是一整片。更大的版本有多個區塊、碼字交錯擺放，
 // 內容佔用的那一段會和可控的模組交錯；排版只用四周都可控的位置，自然落在後面那一整片乾淨的區域。
 
-import { spec, alignmentPositions } from './tables.js';
+import { spec } from './tables.js';
 import { applyCase } from './encode.js';
 import { layout, stream, place, dataBitPositions } from './matrix.js';
 import { measure } from './metrics.js';
 import { rng } from './solver.js';
-import { outline, render } from './svg.js';
+import { outline } from './svg.js';
 import { pixelLine } from './font.js';
 import { ICON_NAMES, icon } from './icons.js';
 import { fit } from './fit.js';
@@ -62,10 +62,11 @@ function arrange(version, freeStart, message, icons, rand, font) {
   const pos = dataBitPositions(version, 'L');
   for (let d = freeStart; d < s.data * 8; d++) canvas[order[pos[d]]] = 1;
   const body = new Uint8Array(size * size);
-  const target = new Uint8Array(size * size);
-  const put = (shape, x, y) => {
+  const target = new Uint16Array(size * size);
+  // target 裡的數字：0 淺色，1 文字，2 以上是第幾個圖案（上色用）。
+  const put = (shape, x, y, id) => {
     for (let v = y; v < y + shape.h; v++) for (let u = x; u < x + shape.w; u++) body[v * size + u] = 1;
-    for (const [u, v] of shape.cells) target[(y + v) * size + x + u] = 1;
+    for (const [u, v] of shape.cells) target[(y + v) * size + x + u] = id;
   };
 
   // 訊息：字越大越好，行數越少越好，位置越靠畫布中央越好。
@@ -96,7 +97,7 @@ function arrange(version, freeStart, message, icons, rand, font) {
         );
         let top = y;
         for (const r of rows) {
-          put(r, x + Math.floor((w - r.w) / 2), top);
+          put(r, x + Math.floor((w - r.w) / 2), top, 1);
           top += r.h + scale;
         }
         // 行與行之間的空白也算佔用，圖案不會擠進字裡。
@@ -106,16 +107,21 @@ function arrange(version, freeStart, message, icons, rand, font) {
       }
   }
 
-  // 圖案：打亂順序，每種最多放一個。
-  const pool = icons.map((name) => ({ shape: icon(name), tie: rand() })).sort((a, b) => a.tie - b.tie);
+  // 圖案：把畫布鋪滿。大的先放，每一輪每種最多一個；剩下的縫用小圖補。
+  // 位置一律取最靠左上的空位，圖案才會一個挨一個，不留大片空白。
+  const pool = icons.map((name) => ({ shape: icon(name), tie: rand() }));
+  pool.sort((a, b) => (b.shape.w * b.shape.h > 9) - (a.shape.w * a.shape.h > 9) || a.tie - b.tie);
   let placed = 0;
-  for (const { shape } of pool) {
-    if (placed >= 6) break;
-    const found = spots(canvas, body, size, shape.w, shape.h);
-    if (!found.length) continue;
-    const [x, y] = found[Math.floor(rand() * found.length)];
-    put(shape, x, y);
-    placed++;
+  for (let round = 0; round < 40; round++) {
+    let any = false;
+    for (const { shape } of pool) {
+      const found = spots(canvas, body, size, shape.w, shape.h);
+      if (!found.length) continue;
+      const [x, y] = found[0];
+      put(shape, x, y, 2 + placed++);
+      any = true;
+    }
+    if (!any) break;
   }
   return { size, target, messageFits, placed, skipped };
 }
@@ -126,11 +132,11 @@ function arrange(version, freeStart, message, icons, rand, font) {
  * @param {string} [o.message] 寫在碼裡的字，需要 o.font
  * @param {object} [o.font] parseFont 或 loadFont 的結果
  * @param {string[]} [o.icons] 可用的圖案名稱（ICON_NAMES），預設全部；空陣列表示不放
- * @param {'dots'|'squares'} [o.shape] 其餘模組畫成圓點或方塊。字與圖案一律是方塊
+ * @param {boolean} [o.color] 圖案上色（都是夠深、掃得到的顏色）；文字與其餘模組維持墨色
  * @param {number} [o.seed] 換一個數字就換一張
  */
 export function pixelArt(text, o = {}) {
-  const { message = '', font, icons = ICON_NAMES, shape = 'dots', seed = 1, caseMode = 'smart' } = o;
+  const { message = '', font, icons = ICON_NAMES, color = true, seed = 1, caseMode = 'smart' } = o;
   const { margin = 2, background = true, ink = '#111' } = o;
   const final = applyCase(text, caseMode);
   const first = fit(final, 'L');
@@ -143,7 +149,7 @@ export function pixelArt(text, o = {}) {
       const f = fit(final, 'L', { minVersion: v });
       const freeStart = Math.min(spec(v, 'L').data * 8, f.bits.length + 4);
       const a = arrange(v, freeStart, message, icons, rng(seed), font);
-      const good = a.messageFits && (a.placed > 0 || !icons.length);
+      const good = a.messageFits && (a.placed >= 4 || !icons.length);
       // 都不理想時留最大的那個版本，畫布最寬。
       if (!chosen || good || a.messageFits || !chosen.messageFits) {
         chosen = a;
@@ -165,18 +171,15 @@ export function pixelArt(text, o = {}) {
       const flat = place(new Uint8Array(s.raw), version, 'L', mask); // 全 0 的位元流套上遮罩後的樣子
       const pos = dataBitPositions(version, 'L');
       for (let d = Math.min(s.data * 8, bits.length + 4); d < s.data * 8; d++)
-        if (chosen.target[order[pos[d]]] ^ flat[order[pos[d]]]) data[d >> 3] |= 0x80 >> (d & 7);
+        if (!!chosen.target[order[pos[d]]] !== !!flat[order[pos[d]]]) data[d >> 3] |= 0x80 >> (d & 7);
     }
     const modules = place(stream(data, version, 'L'), version, 'L', mask);
     const score = measure(modules, size).corners;
     if (!best || score < best.score) best = { modules, mask, score };
   }
 
-  const art = chosen?.target ?? new Uint8Array(size * size);
-  const svg =
-    shape === 'squares'
-      ? render(best.modules, size, { strategy: 'outline', margin, background, crisp: true }).svg
-      : dots(best.modules, version, art, { seed, margin, background, ink });
+  const art = chosen?.target ?? new Uint16Array(size * size);
+  const svg = draw(best.modules, size, art, { color, margin, background, ink });
   return {
     text: final,
     version,
@@ -194,85 +197,23 @@ export function pixelArt(text, o = {}) {
   };
 }
 
-// ---- 圓點畫法 ------------------------------------------------------------
-// 字與圖案保持方塊，其餘的模組畫成圓頭的點與短線，圖案才跳得出來。
+// ---- 畫出來 --------------------------------------------------------------
+// 全部都是方塊，對齊格線。圖案可以各上一個顏色。
 
-const f = (v) => String(Math.round(v * 100) / 100).replace(/^(-?)0\./, '$1.');
-const pt = (x, y) => f(x) + (y < 0 ? '' : ' ') + f(y);
+/** 夠深的顏色：轉成灰階後都比中間值暗，掃描器會當成深色。 */
+export const PALETTE = ['#b01e52', '#1864ab', '#2b8a3e', '#5f3dc4', '#c2410c', '#0b7285', '#b02525', '#862e9c'];
 
-/** 圓角折線：每個點微微偏一點，轉角磨圓。只有一個點時是一個圓點。 */
-function stroke(points, wobble, rand, closed = false) {
-  const p = points.map(([x, y]) => [x + (rand() - 0.5) * wobble, y + (rand() - 0.5) * wobble]);
-  if (p.length === 1) return `M${pt(p[0][0], p[0][1])}h.01`;
-  if (!closed) return 'M' + pt(...p[0]) + 'L' + pt(...p[p.length - 1]);
-  const toward = (a, b) => {
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const t = Math.min(0.3, d / 2) / d;
-    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  };
-  const q = p.slice(0, -1);
-  const m = q.length;
-  let d = 'M' + pt(...toward(q[0], q[1]));
-  for (let i = 1; i <= m; i++) {
-    const c = q[i % m];
-    d += 'L' + pt(...toward(c, q[(i - 1 + m) % m])) + 'Q' + pt(...c) + ' ' + pt(...toward(c, q[(i + 1) % m]));
+function draw(m, size, art, { color, margin, background, ink }) {
+  const layers = new Map();
+  for (let p = 0; p < m.length; p++) {
+    if (!m[p]) continue;
+    const fill = color && art[p] >= 2 ? PALETTE[(art[p] - 2) % PALETTE.length] : ink;
+    if (!layers.has(fill)) layers.set(fill, new Uint8Array(size * size));
+    layers.get(fill)[p] = 1;
   }
-  return d + 'z';
-}
-
-const square = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]];
-
-function dots(m, version, art, { seed, margin, background, ink }) {
-  const { size } = layout(version);
-  const rand = rng(seed * 7919 + 1);
-  const done = Uint8Array.from(art);
-  const rings = [];
-  const fills = [];
-  const block = (x, y, n) => {
-    for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) done[v * size + u] = 1;
-  };
-  for (const [x, y] of [[0, 0], [size - 7, 0], [0, size - 7]]) {
-    block(x, y, 7);
-    rings.push(stroke(square(x + 0.5, y + 0.5, x + 6.5, y + 6.5), 0.04, rand, true));
-    fills.push(stroke(square(x + 2.05, y + 2.05, x + 4.95, y + 4.95), 0.05, rand, true));
-  }
-  const align = alignmentPositions(version);
-  const last = align.length - 1;
-  const marks = [];
-  align.forEach((cy, i) =>
-    align.forEach((cx, j) => {
-      if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) return;
-      block(cx - 2, cy - 2, 5);
-      rings.push(stroke(square(cx - 1.5, cy - 1.5, cx + 2.5, cy + 2.5), 0.03, rand, true));
-      marks.push(stroke([[cx + 0.5, cy + 0.5]], 0.04, rand));
-    }),
-  );
-  // 相連的深色模組畫成一筆短線，落單的是一個點。
-  const at = (x, y) => x >= 0 && y >= 0 && x < size && y < size && m[y * size + x] && !done[y * size + x];
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      if (!at(x, y)) continue;
-      let w = 1;
-      let h = 1;
-      while (w < 5 && at(x + w, y)) w++;
-      while (h < 5 && at(x, y + h)) h++;
-      const points = [];
-      for (let k = 0; k < Math.max(w, h); k++) {
-        const [u, v] = w >= h ? [x + k, y] : [x, y + k];
-        done[v * size + u] = 1;
-        points.push([u + 0.5, v + 0.5]);
-      }
-      marks.push(stroke(points, 0.06, rand));
-    }
-
   const full = size + margin * 2;
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-margin} ${-margin} ${full} ${full}">`;
-  if (background) svg += `<path fill="#fff" d="M${pt(-margin, -margin)}h${full}v${full}h-${full}z"/>`;
-  svg += `<g fill="none" stroke="${ink}" stroke-linecap="round" stroke-linejoin="round">`;
-  svg += `<path stroke-width=".96" d="${rings.join('')}"/>`;
-  svg += `<path stroke-width="1" d="${marks.join('')}"/>`;
-  svg += `</g><path fill="${ink}" d="${fills.join('')}"/>`;
-  const stamp = outline(art, size);
-  if (stamp.nodes) svg += `<path class="art" fill="${ink}" d="${stamp.d}"/>`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-margin} ${-margin} ${full} ${full}" shape-rendering="crispEdges">`;
+  if (background) svg += `<path fill="#fff" d="M${-margin} ${-margin}h${full}v${full}h-${full}z"/>`;
+  for (const [fill, layer] of layers) svg += `<path fill="${fill}" d="${outline(layer, size).d}"/>`;
   return svg + '</svg>';
 }

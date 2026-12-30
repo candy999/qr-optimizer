@@ -31,20 +31,21 @@
 資料後面的填充位元，每一個都對應矩陣上的一個模組，顏色可以直接指定。這些模組就是畫布：字與圖案的像素設成深色，其餘設成淺色，糾錯碼字照算（`lib/pixelart.js`）。和上面的最佳化一樣，不犧牲任何糾錯碼字。
 
 - **文字**用 7×7 點陣字（`lib/font.js`），字形取自 [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)：一萬三千多個漢字，加上注音、假名、英數與標點。字型資料約 200 KB，有字要寫時才下載。
-- **圖案**是 `lib/icons.js` 裡的點陣小圖（愛心、星星、皇冠、貓……），要加新的只要畫幾行 `#`。
-- 字與圖案一律是方塊；其餘的模組可以畫成圓點（圖案比較跳得出來）或方塊。
-- 版本自動選：從放得下內容的最小版本往上找，直到字寫得下，最大到版本 13。
+- **圖案**是 `lib/icons.js` 裡的三十幾個點陣小圖（愛心、星星、皇冠、貓、糖果……），會把空位鋪滿：大的先放、小的補縫。要加新的只要畫幾行 `#`。
+- 文字、圖案、彩色是三個獨立的開關：只有圖案、圖案加文字、只有文字都可以。
+- 全部都是對齊格線的方塊，沒有圓角或線條。彩色時每個圖案各用一個夠深的顏色（轉成灰階後都算深色）。
+- 版本自動選：從放得下內容的最小版本往上找，直到字寫得下、圖案也放得進幾個，最大到版本 13。
 - 同一個 `seed` 永遠排出同一張；換一個數字就換一張。
 
 ```js
 import { pixelArt, loadFont } from './public/lib/index.js';
 
 const font = await loadFont(); // 瀏覽器；Node 裡用 parseFont(fs.readFileSync('public/fonts/pixel7.bin').buffer)
-const r = pixelArt('https://example.com', { message: '掃我', font, shape: 'dots', seed: 1 });
-r.svg; r.modules; r.art; // art：哪些模組是字與圖案
+const r = pixelArt('https://example.com', { message: '掃我', font, icons: undefined /* [] 表示不放圖案 */, color: true, seed: 1 });
+r.svg; r.modules; r.art; // art：0 一般模組、1 文字、2 以上是第幾個圖案
 ```
 
-內容太長（等級 L 超過版本 13）時沒有畫布，只輸出一般的碼。開發時把樣本在瀏覽器裡畫成多種尺寸再用 jsQR 解碼，全部通過；實機與印刷請自行再測。
+內容太長（等級 L 超過版本 13）時沒有畫布，只輸出一般的碼。開發時把樣本在瀏覽器裡畫成多種尺寸再用 jsQR 解碼，全部通過；實機與印刷請自行再測。彩色的碼靠亮度對比辨識，極少數只看單一色頻的舊掃描器可能讀不到紅色系，這時把彩色關掉。
 
 ## 怎麼做到的
 

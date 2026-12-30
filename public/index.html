@@ -37,12 +37,12 @@
     </section>
 
     <section class="only-hand">
-      <label class="title" for="message">寫在碼裡的字（中文、英數都可以）</label>
-      <input id="message" type="text" maxlength="24" value="掃我" spellcheck="false" autocomplete="off">
-      <label class="check"><input id="doodles" type="checkbox" checked> 加上點陣圖案</label>
-      <label class="title" for="shape">其餘模組</label>
-      <select id="shape"><option value="dots">圓點（字與圖案較突出）</option><option value="squares">方塊</option></select>
-      <button id="reroll" class="wide">換一張</button>
+      <span class="title">排進碼裡的東西</span>
+      <label class="check"><input id="writing" type="checkbox" checked> 文字</label>
+      <input id="message" type="text" maxlength="24" value="掃我" spellcheck="false" autocomplete="off" aria-label="寫在碼裡的字">
+      <label class="check"><input id="doodles" type="checkbox" checked> 點陣圖案（鋪滿空位）</label>
+      <label class="check"><input id="color" type="checkbox" checked> 彩色（關掉就是全黑）</label>
+      <button id="reroll" type="button" style="width:100%">換一張</button>
     </section>
 
     <section class="only-square">

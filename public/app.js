@@ -30,7 +30,7 @@ for (const group of ['style', 'caseMode', 'objective', 'level']) {
   show();
 }
 document.querySelector('.app').dataset.style = state.style;
-for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles', 'shape'])
+for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles', 'writing', 'color'])
   $(id).addEventListener('input', () => update());
 $('reroll').addEventListener('click', () => {
   state.seed++;
@@ -44,9 +44,9 @@ const options = () => ({
   margin: clamp($('margin')),
   background: $('background').checked,
   crisp: $('crisp').checked,
-  message: $('message').value,
+  message: $('writing').checked ? $('message').value : '',
   icons: $('doodles').checked ? undefined : [],
-  shape: $('shape').value,
+  color: $('color').checked,
 });
 
 // ---- 計算 ----------------------------------------------------------------
