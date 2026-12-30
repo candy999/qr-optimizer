@@ -19,7 +19,7 @@
 
     <section>
       <label class="title" for="text">內容</label>
-      <textarea id="text" rows="3" spellcheck="false" autocomplete="off">https://qr.candy.moe</textarea>
+      <textarea id="text" rows="3" autocapitalize="off">https://qr.candy.moe</textarea>
       <div class="segmented" id="caseMode" role="radiogroup" aria-label="大小寫">
         <button data-value="smart" title="只把網址的 https:// 與網域轉成大寫，掃出來連到同一個地方">智慧</button>
         <button data-value="keep">原樣</button>
@@ -39,7 +39,7 @@
     <section class="only-hand">
       <span class="title">排進碼裡的東西</span>
       <label class="check"><input id="writing" type="checkbox" checked> 文字</label>
-      <input id="message" type="text" maxlength="24" value="掃我" spellcheck="false" autocomplete="off" aria-label="寫在碼裡的字">
+      <input id="message" type="text" inputmode="text" lang="zh-Hant" maxlength="24" value="掃我" aria-label="寫在碼裡的字">
       <label class="check"><input id="doodles" type="checkbox" checked> 點陣圖案（鋪滿空位）</label>
       <label class="check"><input id="color" type="checkbox" checked> 彩色（關掉就是全黑）</label>
       <button id="reroll" type="button" style="width:100%">換一張</button>
