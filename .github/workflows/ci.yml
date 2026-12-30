@@ -27,4 +27,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: env.CLOUDFLARE_API_TOKEN != ''
-        run: npx --yes wrangler@4 pages deploy public --project-name qr-optimizer --branch main
+        run: |
+          npx --yes wrangler@4 pages project create qr-optimizer --production-branch main || true
+          npx --yes wrangler@4 pages deploy public --project-name qr-optimizer --branch main
