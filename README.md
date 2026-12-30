@@ -87,7 +87,7 @@ npm test       # 與 qrcode-generator 逐模組比對，並用 jsQR 實際解碼
 npm run dev    # http://localhost:8788
 ```
 
-`public/` 就是整個網站，不需建置。Cloudflare Pages 專案 `qr-optimizer` 已連上這個 repo，推到 `main` 就會自動部署到 <https://qr.candy.moe>。
+`public/` 就是整個網站，不需建置，部署在 Cloudflare Pages 專案 `qr-optimizer`（<https://qr.candy.moe>）。`public/_headers` 讓瀏覽器每次都重新驗證檔案，新版部署後不會新舊檔案混用。
 
 ## 限制
 
