@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QR Optimizer：最小的 QR Code SVG</title>
+<meta name="description" content="產生檔案最小、節點最少、或最適合出單機與噴墨列印的 QR Code。每一個都是完全合法的 QR，糾錯能力不打折。">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -.5 7 7'%3E%3Cpath stroke='%2310b981' d='M0 0h7m-7 1h1m5 0h1m-7 1h1m1 0h3m1 0h1m-7 1h1m1 0h3m1 0h1m-7 1h1m1 0h3m1 0h1m-7 1h1m5 0h1m-7 1h7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="panel">
+    <header class="brand">
+      <h1>QR Optimizer</h1>
+      <a href="https://github.com/candy999/qr-optimizer" rel="noopener">GitHub</a>
+    </header>
+
+    <section>
+      <label class="title" for="text">內容</label>
+      <textarea id="text" rows="3" spellcheck="false" autocomplete="off">https://qr.candy.moe</textarea>
+      <div class="segmented" id="caseMode" role="radiogroup" aria-label="大小寫">
+        <button data-value="smart" title="只把網址的 https:// 與網域轉成大寫，掃出來連到同一個地方">智慧</button>
+        <button data-value="keep">原樣</button>
+        <button data-value="upper" title="路徑也轉大寫，連結可能失效">全大寫</button>
+        <button data-value="lower">全小寫</button>
+      </div>
+    </section>
+
+    <section>
+      <span class="title">最佳化目標</span>
+      <div class="cards" id="objective" role="radiogroup" aria-label="最佳化目標">
+        <button data-value="bytes"><b>最小 SVG</b><span>檔案位元組最少</span></button>
+        <button data-value="nodes"><b>最少節點</b><span>路徑上的錨點最少</span></button>
+        <button data-value="vertical"><b>垂直連續</b><span>出單機：直向線段最少</span></button>
+        <button data-value="horizontal"><b>水平連續</b><span>水平噴墨：橫向線段最少</span></button>
+        <button data-value="standard"><b>標準</b><span>規格書的填充與遮罩</span></button>
+      </div>
+    </section>
+
+    <section class="row">
+      <div>
+        <span class="title">糾錯等級</span>
+        <div class="segmented" id="level" role="radiogroup" aria-label="糾錯等級">
+          <button data-value="L">L</button><button data-value="M">M</button><button data-value="Q">Q</button><button data-value="H">H</button>
+        </div>
+      </div>
+      <div>
+        <label class="title" for="strategy">SVG 畫法</label>
+        <select id="strategy">
+          <option value="auto">自動</option>
+          <option value="stroke-h">水平線條</option>
+          <option value="stroke-v">垂直線條</option>
+          <option value="outline">輪廓填色</option>
+        </select>
+      </div>
+    </section>
+
+    <section>
+      <span class="title">輸出</span>
+      <div class="row">
+        <label class="field">邊界<input id="margin" type="number" min="0" max="8" value="1"></label>
+        <label class="field">PNG 倍率<input id="scale" type="number" min="1" max="40" value="8"></label>
+      </div>
+      <label class="check"><input id="background" type="checkbox" checked> 白色背景</label>
+      <label class="check"><input id="crisp" type="checkbox" checked> 銳利邊緣（多 29 位元組，避免線條間出現細縫）</label>
+    </section>
+
+    <section class="actions">
+      <button id="saveSvg" class="primary">下載 SVG</button>
+      <button id="savePng" class="primary">下載 PNG</button>
+      <button id="copySvg">複製 SVG</button>
+    </section>
+  </aside>
+
+  <main>
+    <div class="stats" id="stats" aria-live="polite"></div>
+    <div class="preview" id="preview"></div>
+    <p class="encoded"><span>實際編碼</span><code id="encoded"></code></p>
+    <p class="note" id="note"></p>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

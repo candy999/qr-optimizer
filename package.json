@@ -1,0 +1,16 @@
+{
+  "name": "qr-optimizer",
+  "version": "8.0.0",
+  "description": "QR codes with the smallest SVG, fewest nodes, or longest print runs — every one still fully valid.",
+  "type": "module",
+  "license": "MIT",
+  "main": "public/lib/index.js",
+  "scripts": {
+    "test": "node --test",
+    "dev": "python3 -m http.server 8788 --directory public"
+  },
+  "devDependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^1.4.4"
+  }
+}
