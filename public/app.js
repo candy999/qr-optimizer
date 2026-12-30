@@ -1,4 +1,4 @@
-import { optimize, handDrawn, png } from './lib/index.js';
+import { optimize, handDrawn, loadFont, needsFont, png } from './lib/index.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -71,13 +71,14 @@ function update() {
   timer = setTimeout(() => {
     const job = { id: ++latest, text: $('text').value, options: options() };
     if (!job.text) return finish({ error: '請輸入內容' });
-    if (worker) worker.postMessage(job);
-    else
-      try {
-        finish({ result: job.options.style === 'hand' ? handDrawn(job.text, job.options) : optimize(job.text, job.options) });
-      } catch (error) {
-        finish({ error: error.message });
-      }
+    if (worker) return worker.postMessage(job);
+    const o = job.options;
+    Promise.resolve(o.style === 'hand' && needsFont(o.message) ? loadFont() : undefined)
+      .then((font) => (o.style === 'hand' ? handDrawn(job.text, { ...o, font }) : optimize(job.text, o)))
+      .then(
+        (result) => job.id === latest && finish({ result }),
+        (error) => job.id === latest && finish({ error: error.message }),
+      );
   }, 120);
 }
 
@@ -119,7 +120,7 @@ function finish({ result: r, error }) {
   if (!r.baseline) {
     if (!r.canvas) notes.push('內容太長，沒有空間排版，只套用手繪筆觸。縮短內容就能寫字和畫塗鴉。');
     else if (!r.messageFits) notes.push('字寫不下，已省略。試試更短的字，或縮短內容。');
-    else if (/[^A-Za-z0-9 !?.:+\/-]/.test($('message').value)) notes.push('只能寫 A–Z、0–9 與 !?.:-+/，其他字元已略過。');
+    else if (r.skipped) notes.push(`字型裡沒有「${r.skipped}」，已略過。`);
   }
   $('note').textContent = notes.join(' ');
 }

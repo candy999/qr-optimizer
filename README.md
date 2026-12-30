@@ -28,16 +28,20 @@
 
 另一種風格：把一句話和幾個塗鴉排進 QR 裡，整張碼用麥克筆的筆觸畫出來。
 
-等級 L 的版本 1–5 只有一個 Reed-Solomon 區塊，資料後面的填充位元在矩陣上是一整片相連的區域，每個模組都能直接指定顏色。這片區域就是畫布：字與塗鴉的筆畫經過的模組設成深色，其餘設成淺色，糾錯碼字照算（`lib/hand.js`）。和上面的最佳化一樣，不犧牲任何糾錯碼字。
+資料後面的填充位元，每一個都對應矩陣上的一個模組，顏色可以直接指定。這些模組就是畫布：字與塗鴉經過的設成深色，其餘設成淺色，糾錯碼字照算（`lib/hand.js`）。和上面的最佳化一樣，不犧牲任何糾錯碼字。
 
-- 字與塗鴉都畫在模組中心構成的格點上，筆畫只走水平、垂直與 45 度（`lib/ink.js`），所以哪些模組該是深色一目了然。
-- 可寫 A–Z、0–9 與 `!?.:-+/`。內容越短，畫布越大；內容超過版本 5 的容量時沒有畫布，只套用筆觸。
+- **中文字**用 7×7 點陣字（`lib/font.js`），字形取自 [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)：一萬三千多個漢字，加上注音、假名與標點。一個像素就是一個模組。字型資料約 200 KB，訊息裡有中文時才下載。
+- **純英數**的訊息用筆畫字（`lib/ink.js`）：畫在模組中心構成的格點上，筆畫只走水平、垂直與 45 度。可寫 A–Z、0–9 與 `!?.:-+/`。
+- 版本自動選：從放得下內容的最小版本往上找，直到字寫得下，最大到版本 13。版本 1–5 只有一個 RS 區塊，畫布是一整片；更大的版本碼字交錯擺放，排版只用四周都可控的位置。
 - 同一個 `seed` 永遠畫出同一張；換一個數字就換一張。
 
 ```js
-import { handDrawn } from './public/lib/index.js';
-const r = handDrawn('https://example.com', { message: 'SCAN ME', seed: 1 });
-r.svg;
+import { handDrawn, loadFont } from './public/lib/index.js';
+
+handDrawn('https://example.com', { message: 'SCAN ME', seed: 1 }).svg;
+
+const font = await loadFont(); // 瀏覽器；Node 裡用 parseFont(fs.readFileSync('public/fonts/pixel7.bin').buffer)
+handDrawn('https://example.com', { message: '掃我', font }).svg;
 ```
 
 ## 怎麼做到的
@@ -94,13 +98,16 @@ npm run dev    # http://localhost:8788
 - 最佳化後的填充區常是整片淺色，不符合規格書對遮罩的建議（那是為了幫助老舊掃描器）。測試以 jsQR 解碼驗證；實際上線前請用你的目標設備掃過一次，若要給老舊設備掃，請用「標準」。
 - 「智慧」大小寫會讓掃出來的網址顯示成 `HTTPS://EXAMPLE.COM/path`。連到的地方相同，介意外觀就選「原樣」。
 - 不支援漢字（Kanji）模式與 ECI；非 ASCII 文字以 UTF-8 位元組編碼。
-- 手繪風格的筆觸是圓的，比方塊難掃一點。開發時把 504 張樣本在瀏覽器裡畫成 300、640、900 像素再用 jsQR 解碼，全部通過；這項檢查需要瀏覽器，不在 `npm test` 裡。
+- 手繪風格的筆觸是圓的，比方塊難掃一點。開發時把 600 多張樣本（含中文與版本 13）在瀏覽器裡畫成多種尺寸再用 jsQR 解碼，全部通過；這項檢查需要瀏覽器，不在 `npm test` 裡。
 
 ## 致謝
 
 - Russ Cox 的 [QArt Codes](https://research.swtch.com/qart)
+- [BoutiqueBitmap7x7](https://github.com/scott0107000/BoutiqueBitmap7x7)（《字言字語》）：中文點陣字形
 - [Doodle QR](https://qr.arman.wtf/)：手繪風格與「把同一招用在別的目標上」的靈感來源。這裡的排版引擎、字型與塗鴉都是重新寫的
 
 ## 授權
 
-[MIT](LICENSE)
+程式碼：[MIT](LICENSE)。
+
+`public/fonts/pixel7.bin` 是從 BoutiqueBitmap7x7 轉出的點陣資料，沿用原字型的授權，全文在 [`public/fonts/LICENSE-BoutiqueBitmap7x7.txt`](public/fonts/LICENSE-BoutiqueBitmap7x7.txt)。重建方式見 `tools/build-font.cjs`。

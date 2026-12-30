@@ -10,6 +10,7 @@ import { render, STRATEGIES } from './svg.js';
 
 export { png } from './png.js';
 export { handDrawn, DOODLE_NAMES } from './hand.js';
+export { parseFont, loadFont, needsFont } from './font.js';
 export { fit };
 export { render, STRATEGIES, measure, LEVELS };
 

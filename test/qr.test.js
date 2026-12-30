@@ -180,7 +180,7 @@ test('every glyph and doodle stays on the lattice', () => {
 });
 
 test('hand-drawn codes are valid and carry the drawing', () => {
-  const texts = ['https://qr.candy.moe', 'https://example.com/a/b?c=1', 'https://github.com/candy999/qr-optimizer', randomText(300, MIXED)];
+  const texts = ['https://qr.candy.moe', 'https://example.com/a/b?c=1', 'https://github.com/candy999/qr-optimizer', randomText(300, MIXED), randomText(600, MIXED)];
   for (const text of texts)
     for (const message of ['SCAN ME', 'HI', '', 'A MUCH LONGER MESSAGE 123'])
       for (let seed = 1; seed <= 4; seed++) {
@@ -191,8 +191,43 @@ test('hand-drawn codes are valid and carry the drawing', () => {
       }
   const hi = handDrawn('https://qr.candy.moe', { message: 'HI' });
   assert.ok(hi.messageFits && hi.doodles > 0 && hi.version <= 5);
+  const wide = handDrawn('https://qr.candy.moe', { message: 'A MUCH LONGER MESSAGE 123' });
+  assert.ok(wide.messageFits && wide.version > 5, 'long messages move to a bigger, multi-block version');
   assert.equal(handDrawn('https://qr.candy.moe', { message: 'HI', doodles: [] }).doodles, 0);
-  const long = handDrawn(randomText(300, MIXED), { message: 'HI' });
+  const long = handDrawn(randomText(600, MIXED), { message: 'HI' });
   assert.ok(!long.canvas && long.drawings === 0);
   assert.ok(DOODLE_NAMES.length >= 5);
+});
+
+// ---- 中文點陣字 ----------------------------------------------------------
+
+import { readFileSync } from 'node:fs';
+import { parseFont, needsFont } from '../public/lib/index.js';
+import { pixelLine } from '../public/lib/font.js';
+
+const font7 = parseFont(readFileSync(new URL('../public/fonts/pixel7.bin', import.meta.url)).buffer);
+
+test('pixel font has the glyphs and they are 7x7', () => {
+  assert.ok(font7.count > 16000);
+  for (const ch of '掃我歡迎光臨謝謝龜鬱ㄅあア，！') assert.ok(font7.glyph(ch.codePointAt(0)), ch);
+  for (let c = 33; c < 127; c++) assert.ok(font7.glyph(c), String.fromCharCode(c));
+  assert.equal(font7.glyph(0x10ffff), null);
+  const one = pixelLine(font7, '掃');
+  assert.deepEqual([one.w, one.h], [7, 7]);
+  const two = pixelLine(font7, '掃我', 2);
+  assert.deepEqual([two.w, two.h], [30, 14]);
+  assert.ok(needsFont('掃我') && !needsFont('SCAN ME'));
+});
+
+test('chinese lettering lands in the code and it still scans', () => {
+  for (const text of ['https://qr.candy.moe', 'https://github.com/candy999/qr-optimizer'])
+    for (const message of ['掃我', '歡迎光臨', '謝謝惠顧 歡迎再來', '加我LINE好友'])
+      for (let seed = 1; seed <= 2; seed++) {
+        const r = handDrawn(text, { message, seed, font: font7 });
+        assert.equal(scan(r.modules, r.size), r.text, `${message} / ${seed}`);
+        assert.ok(r.messageFits && r.version <= 13 && r.skipped === '', message);
+        assert.ok(r.svg.includes('stroke-width=".12"'), 'lettering layer is drawn');
+      }
+  const none = handDrawn('https://qr.candy.moe', { message: '掃我' });
+  assert.equal(none.skipped, '掃我');
 });

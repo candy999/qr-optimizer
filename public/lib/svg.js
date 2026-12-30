@@ -33,7 +33,7 @@ function strokes(m, size, vertical) {
   return { d, nodes };
 }
 
-function outline(m, size) {
+export function outline(m, size) {
   const V = size + 1;
   const at = (x, y) => (x >= 0 && y >= 0 && x < size && y < size ? m[y * size + x] : 0);
   // 有向邊，深色永遠在行進方向右側。每個頂點最多兩條出邊（兩個模組只碰一角時）。

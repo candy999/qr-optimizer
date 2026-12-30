@@ -37,8 +37,8 @@
     </section>
 
     <section class="only-hand">
-      <label class="title" for="message">寫在碼裡的字</label>
-      <input id="message" type="text" maxlength="24" value="SCAN ME" spellcheck="false" autocomplete="off">
+      <label class="title" for="message">寫在碼裡的字（中文、英數都可以）</label>
+      <input id="message" type="text" maxlength="24" value="掃我" spellcheck="false" autocomplete="off">
       <label class="check"><input id="doodles" type="checkbox" checked> 加上塗鴉</label>
       <button id="reroll" class="wide">換一張</button>
     </section>
@@ -94,6 +94,7 @@
     <div class="preview" id="preview"></div>
     <p class="encoded"><span>實際編碼</span><code id="encoded"></code></p>
     <p class="note" id="note"></p>
+    <p class="note credit">中文點陣字形取自 <a href="https://github.com/scott0107000/BoutiqueBitmap7x7" rel="noopener">BoutiqueBitmap7x7</a>（<a href="fonts/LICENSE-BoutiqueBitmap7x7.txt">授權</a>）。</p>
   </main>
 </div>
 <script type="module" src="app.js"></script>

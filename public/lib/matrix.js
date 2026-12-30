@@ -125,6 +125,18 @@ export function stream(dataBytes, version, level) {
   return bits;
 }
 
+/** 資料位元 d（依碼字原本的順序）在送出的位元流裡的位置。 */
+export function dataBitPositions(version, level) {
+  const s = spec(version, level);
+  const offsets = [];
+  s.blocks.reduce((at, len) => (offsets.push(at), at + len), 0);
+  const pos = new Int32Array(s.data * 8);
+  s.sent.forEach(([b, i], k) => {
+    if (i < s.blocks[b]) for (let j = 0; j < 8; j++) pos[(offsets[b] + i) * 8 + j] = k * 8 + j;
+  });
+  return pos;
+}
+
 /** 位元流套上遮罩、放進矩陣。 */
 export function place(bits, version, level, mask) {
   const { size, order } = layout(version);

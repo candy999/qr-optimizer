@@ -104,6 +104,8 @@ main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .encoded code { word-break: break-all; font-family: ui-monospace, Consolas, monospace; }
 .note { margin: 0; color: var(--dim); font-size: 13px; min-height: 1.5em; }
 .note.error { color: var(--bad); }
+.note.credit { font-size: 12px; min-height: 0; }
+.app[data-style="square"] .credit { display: none; }
 
 @media (max-width: 820px) {
   .app { grid-template-columns: 1fr; padding: 12px; }

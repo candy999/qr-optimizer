@@ -1,12 +1,17 @@
 // 手繪風格：把訊息和塗鴉「排版」進 QR，再用麥克筆的筆觸把整張碼畫出來。
 //
-// 原理：等級 L 的版本 1–5 只有一個 RS 區塊，資料後面的填充位元在矩陣上是一整片相連的區域，
-// 而且每個模組都能直接指定顏色。這片區域就是畫布：字與塗鴉的筆畫經過的模組設成深色，
-// 其餘設成淺色，糾錯碼字照算。結果是完全合法的 QR，沒有犧牲任何糾錯能力。
+// 原理：資料後面的填充位元，每一個都對應矩陣上的一個模組，顏色可以直接指定。
+// 這些模組就是畫布：字與塗鴉經過的設成深色，其餘設成淺色，糾錯碼字照算。
+// 結果是完全合法的 QR，沒有犧牲任何糾錯能力。
+//
+// 版本 1–5（等級 L）只有一個 RS 區塊，畫布是一整片。更大的版本有多個區塊、碼字交錯擺放，
+// 內容佔用的那一段會和可控的模組交錯；排版只用四周都可控的位置，自然落在後面那一整片乾淨的區域。
 
 import { spec } from './tables.js';
 import { applyCase } from './encode.js';
-import { layout, stream, place } from './matrix.js';
+import { layout, stream, place, dataBitPositions } from './matrix.js';
+import { outline } from './svg.js';
+import { pixelLine } from './font.js';
 import { alignmentPositions } from './tables.js';
 import { measure } from './metrics.js';
 import { rng } from './solver.js';
@@ -14,16 +19,23 @@ import { DOODLES, parse, line, cells } from './ink.js';
 import { fit } from './fit.js';
 
 export const DOODLE_NAMES = Object.keys(DOODLES);
-const CANVAS_MAX = 5; // 單一區塊的最大版本
+const CANVAS_MAX = 13; // 再大的碼太密，手繪筆觸不好掃
 
 /** 在畫布上找位置：圖形本身與外圍一格都必須在畫布內，且不碰到別的圖形。 */
 function spots(canvas, body, size, w, h) {
+  // 積分圖：任何矩形裡有幾個不能用的模組，四次查表就知道。
+  const W = size + 1;
+  const bad = new Int32Array(W * W);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const p = y * size + x;
+      bad[(y + 1) * W + x + 1] = (canvas[p] && !body[p] ? 0 : 1) + bad[y * W + x + 1] + bad[(y + 1) * W + x] - bad[y * W + x];
+    }
   const out = [];
   for (let y = 1; y + h < size; y++)
-    next: for (let x = 1; x + w < size; x++) {
-      for (let v = y - 1; v <= y + h; v++)
-        for (let u = x - 1; u <= x + w; u++) if (!canvas[v * size + u] || body[v * size + u]) continue next;
-      out.push([x, y]);
+    for (let x = 1; x + w < size; x++) {
+      const x0 = x - 1, y0 = y - 1, x1 = x + w + 1, y1 = y + h + 1;
+      if (bad[y1 * W + x1] - bad[y0 * W + x1] - bad[y1 * W + x0] + bad[y0 * W + x0] === 0) out.push([x, y]);
     }
   return out;
 }
@@ -32,53 +44,65 @@ function spots(canvas, body, size, w, h) {
 function wrap(message, n) {
   const lines = [];
   for (let word of message.split(/\s+/).filter(Boolean)) {
-    while (word.length > n) {
-      lines.push(word.slice(0, n));
-      word = word.slice(n);
+    while ([...word].length > n) {
+      lines.push([...word].slice(0, n).join(''));
+      word = [...word].slice(n).join('');
     }
     const last = lines[lines.length - 1];
-    if (last !== undefined && last.length + 1 + word.length <= n) lines[lines.length - 1] = last + ' ' + word;
+    if (last !== undefined && [...last].length + 1 + [...word].length <= n) lines[lines.length - 1] = last + ' ' + word;
     else lines.push(word);
   }
   return lines;
 }
 
 /** 在某個版本上排版。回傳畫好的圖形與每個畫布模組想要的顏色。 */
-function arrange(version, freeStart, message, doodles, rand) {
+function arrange(version, freeStart, message, doodles, rand, font) {
   const s = spec(version, 'L');
   const { size, order } = layout(version);
   const canvas = new Uint8Array(size * size);
-  for (let d = freeStart; d < s.data * 8; d++) canvas[order[d]] = 1;
+  const pos = dataBitPositions(version, 'L');
+  for (let d = freeStart; d < s.data * 8; d++) canvas[order[pos[d]]] = 1;
   const body = new Uint8Array(size * size);
   const target = new Uint8Array(size * size);
   const drawings = [];
   const put = (shape, x, y, kind) => {
     for (let v = y; v < y + shape.h; v++) for (let u = x; u < x + shape.w; u++) body[v * size + u] = 1;
-    for (const [u, v] of cells(shape)) target[(y + v) * size + x + u] = 1;
-    drawings.push({ kind, strokes: shape.strokes.map((st) => st.map(([u, v]) => [x + u, y + v])) });
+    const at = (shape.cells ?? cells(shape)).map(([u, v]) => [x + u, y + v]);
+    for (const [u, v] of at) target[v * size + u] = 1;
+    drawings.push({ kind, pixels: shape.cells ? at : [], strokes: shape.strokes.map((st) => st.map(([u, v]) => [x + u, y + v])) });
   };
 
-  // 訊息：字越大越好，行數越少越好，位置越靠畫布中央越好。
-  let messageFits = !message;
-  const clean = [...message.toUpperCase()].filter((c) => c === ' ' || line(c).w).join('').trim();
+  // 訊息：有中文等非 ASCII 字元時用點陣字型，否則用筆畫字。
+  // 字越大越好，行數越少越好，位置越靠畫布中央越好。
+  const write = font ? (t, scale) => pixelLine(font, t, scale) : (t, scale) => line(t, scale);
+  const known = (c) => c === ' ' || write(c, 1).w > 0;
+  const clean = [...(font ? message : message.toUpperCase())].filter(known).join('').trim();
+  const skipped = [...message].filter((c) => !known(font ? c : c.toUpperCase())).join('');
+  let messageFits = !clean;
   if (clean) {
     let cx = 0, cy = 0, count = 0;
     for (let p = 0; p < canvas.length; p++) if (canvas[p]) (cx += p % size), (cy += Math.floor(p / size)), count++;
     cx /= count || 1;
     cy /= count || 1;
+    const length = [...clean].length;
     search: for (const scale of [2, 1])
-      for (let n = clean.length; n >= 1; n--) {
-        const rows = wrap(clean, n).map((t) => line(t, scale));
-        if (n < clean.length && rows.length === wrap(clean, n + 1).length) continue;
-        const pitch = 4 * scale + 3;
+      for (let n = length; n >= 1; n--) {
+        const wrapped = wrap(clean, n);
+        if (n < length && wrapped.length === wrap(clean, n + 1).length) continue;
+        const rows = wrapped.map((t) => write(t, scale));
+        const gap = font ? scale : 2;
         const w = Math.max(...rows.map((r) => r.w));
-        const h = rows.length * pitch - 2;
+        const h = rows.reduce((a, r) => a + r.h + gap, -gap);
         const found = spots(canvas, body, size, w, h);
         if (!found.length) continue;
         const [x, y] = found.reduce((a, b) =>
           Math.hypot(b[0] + w / 2 - cx, b[1] + h / 2 - cy) < Math.hypot(a[0] + w / 2 - cx, a[1] + h / 2 - cy) ? b : a,
         );
-        rows.forEach((r, i) => put(r, x + Math.floor((w - r.w) / 2), y + i * pitch, 'text'));
+        let top = y;
+        for (const r of rows) {
+          put(r, x + Math.floor((w - r.w) / 2), top, 'text');
+          top += r.h + gap;
+        }
         // 行與行之間的空白也算佔用，塗鴉不會擠進字裡。
         for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) body[v * size + u] = 1;
         messageFits = true;
@@ -98,18 +122,20 @@ function arrange(version, freeStart, message, doodles, rand) {
     put(shape, x, y, 'doodle');
     placed++;
   }
-  return { size, canvas, target, drawings, messageFits, placed };
+  return { size, canvas, target, drawings, messageFits, placed, skipped };
 }
 
 /**
  * @param {string} text QR 的內容
  * @param {object} o
- * @param {string} [o.message] 寫在碼裡的字（A–Z、0–9 與 !?.:-+/）
+ * @param {string} [o.message] 寫在碼裡的字。純 ASCII 時用筆畫字（A–Z、0–9 與 !?.:-+/）；
+ *   含中文等字元時需要 o.font（parseFont 或 loadFont 的結果），整句改用 7×7 點陣字
  * @param {string[]} [o.doodles] 可用的塗鴉名稱，預設全部；空陣列表示不畫
  * @param {number} [o.seed] 換一個數字就換一張
  */
 export function handDrawn(text, o = {}) {
-  const { message = '', doodles = DOODLE_NAMES, seed = 1, caseMode = 'smart', margin = 2, background = true, ink = '#111' } = o;
+  const { message = '', doodles = DOODLE_NAMES, seed = 1, caseMode = 'smart', margin = 2, background = true, ink = '#111', font } = o;
+  const pixel = font && /[^\x00-\x7f]/.test(message) ? font : null;
   const final = applyCase(text, caseMode);
   const first = fit(final, 'L');
   let chosen = null;
@@ -120,7 +146,7 @@ export function handDrawn(text, o = {}) {
     for (let v = first.version; v <= CANVAS_MAX; v++) {
       const f = fit(final, 'L', { minVersion: v });
       const freeStart = Math.min(spec(v, 'L').data * 8, f.bits.length + 4);
-      const a = arrange(v, freeStart, message, doodles, rng(seed));
+      const a = arrange(v, freeStart, message, doodles, rng(seed), pixel);
       const good = a.messageFits && (a.placed > 0 || !doodles.length);
       // 都不理想時留最大的那個版本，畫布最寬。
       if (!chosen || good || a.messageFits || !chosen.messageFits) {
@@ -141,8 +167,9 @@ export function handDrawn(text, o = {}) {
     bits.forEach((bit, i) => bit && (data[i >> 3] |= 0x80 >> (i & 7)));
     if (chosen) {
       const flat = place(new Uint8Array(s.raw), version, 'L', mask); // 全 0 的位元流套上遮罩後的樣子
+      const pos = dataBitPositions(version, 'L');
       for (let d = Math.min(s.data * 8, bits.length + 4); d < s.data * 8; d++)
-        if (chosen.target[order[d]] ^ flat[order[d]]) data[d >> 3] |= 0x80 >> (d & 7);
+        if (chosen.target[order[pos[d]]] ^ flat[order[pos[d]]]) data[d >> 3] |= 0x80 >> (d & 7);
     }
     const modules = place(stream(data, version, 'L'), version, 'L', mask);
     const score = measure(modules, size).corners;
@@ -163,6 +190,7 @@ export function handDrawn(text, o = {}) {
     drawings: drawings.length,
     doodles: chosen?.placed ?? 0,
     messageFits: chosen ? chosen.messageFits : !message,
+    skipped: chosen?.skipped ?? '',
     canvas: !!chosen,
   };
 }
@@ -229,6 +257,9 @@ function draw(m, version, drawings, { seed, margin, background, ink }) {
   );
   // 字與塗鴉。
   const pen = [];
+  const stamp = new Uint8Array(size * size);
+  for (const { pixels } of drawings)
+    for (const [x, y] of pixels) stamp[y * size + x] = done[y * size + x] = 1;
   for (const { strokes } of drawings)
     for (const s of strokes) {
       const points = s.map(([x, y]) => [x + 0.5, y + 0.5]);
@@ -261,6 +292,10 @@ function draw(m, version, drawings, { seed, margin, background, ink }) {
   svg += `<path stroke-width=".96" d="${rings.join('')}"/>`;
   svg += `<path stroke-width="1" d="${dots.join('')}"/>`;
   if (pen.length) svg += `<path stroke-width=".74" d="${pen.join('')}"/>`;
-  svg += `</g><path fill="${ink}" d="${fills.join('')}"/></svg>`;
+  svg += `</g><path fill="${ink}" d="${fills.join('')}"/>`;
+  // 點陣字照原樣蓋上去，只把角磨掉一點；筆畫細，方格才看得清楚。
+  const type = outline(stamp, size);
+  if (type.nodes) svg += `<path fill="${ink}" stroke="${ink}" stroke-width=".12" stroke-linejoin="round" d="${type.d}"/>`;
+  svg += '</svg>';
   return svg;
 }
