@@ -71,7 +71,7 @@ npm test       # 與 qrcode-generator 逐模組比對，並用 jsQR 實際解碼
 npm run dev    # http://localhost:8788
 ```
 
-`public/` 就是整個網站，直接部署到任何靜態主機即可。推到 `main` 時，若 repo 設有 `CLOUDFLARE_API_TOKEN` 與 `CLOUDFLARE_ACCOUNT_ID` 兩個 secret，CI 會部署到 Cloudflare Pages。
+`public/` 就是整個網站，不需建置。Cloudflare Pages 專案 `qr-optimizer` 已連上這個 repo，推到 `main` 就會自動部署到 <https://qr.candy.moe>。
 
 ## 限制
 
