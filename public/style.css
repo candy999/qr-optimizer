@@ -39,7 +39,7 @@ body {
 .brand h1 { margin: 0; font-size: 18px; color: var(--primary); }
 a { color: var(--dim); }
 .title { display: block; font-size: 12px; color: var(--dim); margin-bottom: 6px; letter-spacing: .04em; }
-textarea, select, input[type="number"] {
+textarea, select, input[type="number"], input[type="text"] {
   width: 100%;
   background: var(--bg);
   color: var(--text);
@@ -66,6 +66,9 @@ button:disabled { opacity: .5; cursor: default; }
 .segmented { display: flex; gap: 6px; margin-top: 8px; }
 .segmented button { flex: 1; padding: 6px 4px; }
 section > div > .segmented { margin-top: 0; }
+.segmented.flush { margin-top: 0; }
+button.wide { width: 100%; margin-top: 10px; }
+.app[data-style="hand"] .only-square, .app[data-style="square"] .only-hand { display: none; }
 .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .cards button { text-align: left; display: flex; flex-direction: column; }
 .cards button span { font-size: 12px; color: var(--dim); }

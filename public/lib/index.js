@@ -1,34 +1,19 @@
 // 對外的入口：文字 + 目標 → 最省的 QR。
 
 import { LEVELS, spec } from './tables.js';
-import { applyCase, encode, versionClass } from './encode.js';
+import { applyCase } from './encode.js';
+import { fit } from './fit.js';
 import { layout, stream, place, penalty } from './matrix.js';
 import { problem, solveMask, rng } from './solver.js';
 import { measure } from './metrics.js';
 import { render, STRATEGIES } from './svg.js';
 
 export { png } from './png.js';
+export { handDrawn, DOODLE_NAMES } from './hand.js';
+export { fit };
 export { render, STRATEGIES, measure, LEVELS };
 
 export const OBJECTIVES = ['standard', 'bytes', 'nodes', 'vertical', 'horizontal'];
-
-/** 選得下這段文字的最小版本。 */
-export function fit(text, level, { minVersion = 1, segmentation } = {}) {
-  const tried = [];
-  for (let version = minVersion; version <= 40; version++) {
-    const cls = versionClass(version);
-    if (tried[cls] === undefined) {
-      // 一段的字數超過這一級的字數欄位，表示這一級的版本本來就放不下。
-      try {
-        tried[cls] = encode(text, cls, segmentation);
-      } catch {
-        tried[cls] = null;
-      }
-    }
-    if (tried[cls] && tried[cls].bits.length <= spec(version, level).data * 8) return { version, ...tried[cls] };
-  }
-  throw new Error('文字太長，QR Code 放不下');
-}
 
 /** 規格書的填充方式：結束符、補齊到位元組，再輪流填 0xEC 與 0x11。 */
 export function standardData(bits, version, level) {

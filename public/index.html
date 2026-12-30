@@ -29,6 +29,21 @@
     </section>
 
     <section>
+      <span class="title">風格</span>
+      <div class="segmented flush" id="style" role="radiogroup" aria-label="風格">
+        <button data-value="square">方塊（最佳化）</button>
+        <button data-value="hand">手繪排版</button>
+      </div>
+    </section>
+
+    <section class="only-hand">
+      <label class="title" for="message">寫在碼裡的字</label>
+      <input id="message" type="text" maxlength="24" value="SCAN ME" spellcheck="false" autocomplete="off">
+      <label class="check"><input id="doodles" type="checkbox" checked> 加上塗鴉</label>
+      <button id="reroll" class="wide">換一張</button>
+    </section>
+
+    <section class="only-square">
       <span class="title">最佳化目標</span>
       <div class="cards" id="objective" role="radiogroup" aria-label="最佳化目標">
         <button data-value="bytes"><b>最小 SVG</b><span>檔案位元組最少</span></button>
@@ -39,7 +54,7 @@
       </div>
     </section>
 
-    <section class="row">
+    <section class="row only-square">
       <div>
         <span class="title">糾錯等級</span>
         <div class="segmented" id="level" role="radiogroup" aria-label="糾錯等級">
@@ -64,7 +79,7 @@
         <label class="field">PNG 倍率<input id="scale" type="number" min="1" max="40" value="8"></label>
       </div>
       <label class="check"><input id="background" type="checkbox" checked> 白色背景</label>
-      <label class="check"><input id="crisp" type="checkbox" checked> 銳利邊緣（多 29 位元組，避免線條間出現細縫）</label>
+      <label class="check only-square"><input id="crisp" type="checkbox" checked> 銳利邊緣（多 29 位元組，避免線條間出現細縫）</label>
     </section>
 
     <section class="actions">

@@ -164,3 +164,35 @@ test('png is a valid 1-bit image of the right size', async () => {
   assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   assert.equal(new DataView(bytes.buffer).getUint32(16), (r.size + 4) * 3);
 });
+
+// ---- 手繪排版 ------------------------------------------------------------
+
+import { handDrawn, DOODLE_NAMES } from '../public/lib/index.js';
+import { GLYPHS, DOODLES, parse, cells, line } from '../public/lib/ink.js';
+
+test('every glyph and doodle stays on the lattice', () => {
+  for (const [name, src] of [...Object.entries(GLYPHS), ...Object.entries(DOODLES)]) {
+    const shape = parse(src);
+    for (const [x, y] of cells(shape)) assert.ok(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0, name);
+  }
+  for (const ch of Object.keys(GLYPHS)) assert.ok(parse(GLYPHS[ch]).h <= 5 && parse(GLYPHS[ch]).w <= 3, ch);
+  assert.equal(line('A B').w, 3 + 1 + 2 + 3);
+});
+
+test('hand-drawn codes are valid and carry the drawing', () => {
+  const texts = ['https://qr.candy.moe', 'https://example.com/a/b?c=1', 'https://github.com/candy999/qr-optimizer', randomText(300, MIXED)];
+  for (const text of texts)
+    for (const message of ['SCAN ME', 'HI', '', 'A MUCH LONGER MESSAGE 123'])
+      for (let seed = 1; seed <= 4; seed++) {
+        const r = handDrawn(text, { message, seed });
+        assert.equal(scan(r.modules, r.size), r.text, `${text.slice(0, 20)} / ${message} / ${seed}`);
+        assert.ok(!r.svg.includes(message) || !message);
+        assert.equal(handDrawn(text, { message, seed }).svg, r.svg, 'same seed, same picture');
+      }
+  const hi = handDrawn('https://qr.candy.moe', { message: 'HI' });
+  assert.ok(hi.messageFits && hi.doodles > 0 && hi.version <= 5);
+  assert.equal(handDrawn('https://qr.candy.moe', { message: 'HI', doodles: [] }).doodles, 0);
+  const long = handDrawn(randomText(300, MIXED), { message: 'HI' });
+  assert.ok(!long.canvas && long.drawings === 0);
+  assert.ok(DOODLE_NAMES.length >= 5);
+});

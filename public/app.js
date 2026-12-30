@@ -1,7 +1,9 @@
-import { optimize, png } from './lib/index.js';
+import { optimize, handDrawn, png } from './lib/index.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
+  style: 'square',
+  seed: 1,
   caseMode: 'smart',
   objective: 'bytes',
   level: 'L',
@@ -10,7 +12,7 @@ let result = null;
 
 // ---- 選項 ----------------------------------------------------------------
 
-for (const group of ['caseMode', 'objective', 'level']) {
+for (const group of ['style', 'caseMode', 'objective', 'level']) {
   const buttons = [...$(group).querySelectorAll('button')];
   const show = () =>
     buttons.forEach((b) => {
@@ -21,12 +23,19 @@ for (const group of ['caseMode', 'objective', 'level']) {
     b.addEventListener('click', () => {
       state[group] = b.dataset.value;
       show();
+      document.querySelector('.app').dataset.style = state.style;
       update();
     }),
   );
   show();
 }
-for (const id of ['text', 'strategy', 'margin', 'background', 'crisp']) $(id).addEventListener('input', () => update());
+document.querySelector('.app').dataset.style = state.style;
+for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles'])
+  $(id).addEventListener('input', () => update());
+$('reroll').addEventListener('click', () => {
+  state.seed++;
+  update();
+});
 
 const clamp = (el) => Math.max(+el.min, Math.min(+el.max, Math.round(+el.value) || 0));
 const options = () => ({
@@ -35,6 +44,8 @@ const options = () => ({
   margin: clamp($('margin')),
   background: $('background').checked,
   crisp: $('crisp').checked,
+  message: $('message').value,
+  doodles: $('doodles').checked ? undefined : [],
 });
 
 // ---- 計算 ----------------------------------------------------------------
@@ -63,7 +74,7 @@ function update() {
     if (worker) worker.postMessage(job);
     else
       try {
-        finish({ result: optimize(job.text, job.options) });
+        finish({ result: job.options.style === 'hand' ? handDrawn(job.text, job.options) : optimize(job.text, job.options) });
       } catch (error) {
         finish({ error: error.message });
       }
@@ -88,20 +99,7 @@ function finish({ result: r, error }) {
   // SVG 是我們自己產生的：只有數字與路徑指令，使用者輸入不會進到標記裡。
   $('preview').innerHTML = r.svg;
   $('encoded').textContent = r.text;
-  const b = r.baseline;
-  const versus = (now, before) => {
-    if (now === before) return ['與標準相同', ''];
-    const pct = Math.round((1 - now / before) * 100);
-    return [`標準 ${fmt(before)}，${pct >= 0 ? '省' : '多'} ${Math.abs(pct)}%`, pct > 0 ? 'good' : ''];
-  };
-  const stats = [
-    ['版本', `v${r.version}`, [`${r.size}×${r.size}，等級 ${r.level}，遮罩 ${r.mask}`]],
-    ['SVG 大小', `${fmt(r.bytes)} B`, versus(r.bytes, b.bytes)],
-    ['節點', fmt(r.nodes), versus(r.nodes, b.nodes)],
-    ['水平段', fmt(r.metrics.hRuns), versus(r.metrics.hRuns, b.metrics.hRuns)],
-    ['垂直段', fmt(r.metrics.vRuns), versus(r.metrics.vRuns, b.metrics.vRuns)],
-    ['畫法', STRATEGY[r.strategy], [`可調位元 ${fmt(r.freeBits)}`]],
-  ];
+  const stats = r.baseline ? squareStats(r) : handStats(r);
   $('stats').replaceChildren(
     ...stats.map(([label, value, [sub, cls]]) => {
       const el = document.createElement('div');
@@ -114,12 +112,42 @@ function finish({ result: r, error }) {
       return el;
     }),
   );
-  $('note').textContent =
-    r.text !== $('text').value
-      ? '網址的 scheme 與網域不分大小寫，已轉成大寫以使用較省的編碼模式。'
-      : state.objective !== 'standard' && !r.freeBits
-        ? '這段內容剛好填滿這個版本，沒有可調的位元，只能從遮罩與畫法下手。'
-        : '';
+  const notes = [];
+  if (r.text !== $('text').value) notes.push('網址的 scheme 與網域不分大小寫，已轉成大寫以使用較省的編碼模式。');
+  if (r.baseline && state.objective !== 'standard' && !r.freeBits)
+    notes.push('這段內容剛好填滿這個版本，沒有可調的位元，只能從遮罩與畫法下手。');
+  if (!r.baseline) {
+    if (!r.canvas) notes.push('內容太長，沒有空間排版，只套用手繪筆觸。縮短內容就能寫字和畫塗鴉。');
+    else if (!r.messageFits) notes.push('字寫不下，已省略。試試更短的字，或縮短內容。');
+    else if (/[^A-Za-z0-9 !?.:+\/-]/.test($('message').value)) notes.push('只能寫 A–Z、0–9 與 !?.:-+/，其他字元已略過。');
+  }
+  $('note').textContent = notes.join(' ');
+}
+
+function squareStats(r) {
+  const b = r.baseline;
+  const versus = (now, before) => {
+    if (now === before) return ['與標準相同', ''];
+    const pct = Math.round((1 - now / before) * 100);
+    return [`標準 ${fmt(before)}，${pct >= 0 ? '省' : '多'} ${Math.abs(pct)}%`, pct > 0 ? 'good' : ''];
+  };
+  return [
+    ['版本', `v${r.version}`, [`${r.size}×${r.size}，等級 ${r.level}，遮罩 ${r.mask}`]],
+    ['SVG 大小', `${fmt(r.bytes)} B`, versus(r.bytes, b.bytes)],
+    ['節點', fmt(r.nodes), versus(r.nodes, b.nodes)],
+    ['水平段', fmt(r.metrics.hRuns), versus(r.metrics.hRuns, b.metrics.hRuns)],
+    ['垂直段', fmt(r.metrics.vRuns), versus(r.metrics.vRuns, b.metrics.vRuns)],
+    ['畫法', STRATEGY[r.strategy], [`可調位元 ${fmt(r.freeBits)}`]],
+  ];
+}
+
+function handStats(r) {
+  return [
+    ['版本', `v${r.version}`, [`${r.size}×${r.size}，等級 ${r.level}，遮罩 ${r.mask}`]],
+    ['SVG 大小', `${fmt(r.bytes)} B`, ['手繪筆觸']],
+    ['塗鴉', fmt(r.doodles), [r.canvas ? '畫在填充區' : '沒有畫布']],
+    ['糾錯', '完整', ['沒有犧牲任何碼字']],
+  ];
 }
 
 // ---- 匯出 ----------------------------------------------------------------
@@ -135,8 +163,20 @@ $('saveSvg').addEventListener('click', () => result && save(new Blob([result.svg
 $('savePng').addEventListener('click', async () => {
   if (!result) return;
   const { margin, background } = options();
-  const bytes = await png(result.modules, result.size, { scale: clamp($('scale')), margin, background });
-  save(new Blob([bytes], { type: 'image/png' }), 'qr.png');
+  const scale = clamp($('scale'));
+  if (result.baseline) {
+    const bytes = await png(result.modules, result.size, { scale, margin, background });
+    return save(new Blob([bytes], { type: 'image/png' }), 'qr.png');
+  }
+  // 手繪的筆觸不是方格，交給瀏覽器把 SVG 畫成點陣圖。
+  const image = new Image();
+  image.src = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = (result.size + margin * 2) * scale;
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  URL.revokeObjectURL(image.src);
+  canvas.toBlob((blob) => save(blob, 'qr.png'), 'image/png');
 });
 $('copySvg').addEventListener('click', async () => {
   if (!result) return;
