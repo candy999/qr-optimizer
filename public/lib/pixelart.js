@@ -55,7 +55,7 @@ function wrap(message, n) {
 }
 
 /** 在某個版本上排版。回傳每個畫布模組想要的顏色。 */
-function arrange(version, freeStart, message, icons, rand, font) {
+function arrange(version, freeStart, message, icons, rand, font, spill) {
   const s = spec(version, 'L');
   const { size, order } = layout(version);
   const canvas = new Uint8Array(size * size);
@@ -63,6 +63,32 @@ function arrange(version, freeStart, message, icons, rand, font) {
   for (let d = freeStart; d < s.data * 8; d++) canvas[order[pos[d]]] = 1;
   const body = new Uint8Array(size * size);
   const target = new Uint16Array(size * size);
+  // 不在畫布上、但屬於某個碼字的模組：硬改它的顏色等於弄壞那個碼字，要靠糾錯救回來。
+  // owner 記的是它屬於第幾個碼字；force 記的是要硬改成什麼（-1 不改，0 淺，1 深）。
+  const owner = new Int32Array(size * size).fill(-1);
+  for (let k = 0; k < s.total * 8; k++) if (!canvas[order[k]]) owner[order[k]] = k >> 3;
+  const force = new Int8Array(size * size).fill(-1);
+  const budget = spill ? Math.floor(s.ec / 4) : 0; // 每個區塊最多弄壞幾個碼字：糾錯能力的一半
+  const spent = s.blocks.map(() => new Set());
+  /** 字可以超出畫布時的位置：格子不是功能圖形就行，但弄壞的碼字不能超過額度。 */
+  const spillSpots = (w, h) => {
+    const out = [];
+    for (let y = 1; y + h < size; y++)
+      next: for (let x = 1; x + w < size; x++) {
+        const hit = s.blocks.map(() => new Set());
+        for (let v = y - 1; v <= y + h; v++)
+          for (let u = x - 1; u <= x + w; u++) {
+            const p = v * size + u;
+            if (canvas[p]) continue;
+            if (owner[p] < 0) continue next;
+            const set = hit[s.sent[owner[p]][0]];
+            set.add(owner[p]);
+            if (set.size > budget) continue next;
+          }
+        out.push([x, y]);
+      }
+    return out;
+  };
   // target 裡的數字：0 淺色，1 文字，2 以上是第幾個圖案（上色用）。
   const put = (shape, x, y, id) => {
     for (let v = y; v < y + shape.h; v++) for (let u = x; u < x + shape.w; u++) body[v * size + u] = 1;
@@ -80,6 +106,7 @@ function arrange(version, freeStart, message, icons, rand, font) {
     for (let p = 0; p < canvas.length; p++) if (canvas[p]) (cx += p % size), (cy += Math.floor(p / size)), count++;
     cx /= count || 1;
     cy /= count || 1;
+    if (budget) cx = cy = size / 2; // 可以超出畫布時，目標是整張碼的正中央
     const length = [...clean].length;
     // 把放得下的排法都算一遍，挑最好看的：不切開英數單字 > 不排成細長直條 > 字大。
     // 四個字就會排成 2×2 的方塊，而不是一字一行。
@@ -94,7 +121,7 @@ function arrange(version, freeStart, message, icons, rand, font) {
         const score = (splits(wrapped) ? 0 : 4) + (h > w * 1.6 ? 0 : 2) + (scale === 2 ? 1 : 0);
         // 同分時挑最緊湊的（長邊最短），「掃描／我拉」勝過「掃描我／拉」。
         if (pick && (pick.score > score || (pick.score === score && Math.max(pick.w, pick.h) <= Math.max(w, h)))) continue;
-        const found = spots(canvas, body, size, w, h);
+        const found = budget ? spillSpots(w, h) : spots(canvas, body, size, w, h);
         if (found.length) pick = { score, rows, w, h, found, scale };
       }
     if (pick) {
@@ -109,6 +136,12 @@ function arrange(version, freeStart, message, icons, rand, font) {
       }
       // 行與行之間的空白也算佔用，圖案不會擠進字裡。
       for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) body[v * size + u] = 1;
+      // 超出畫布的部分（連同外圍一格的留白）硬改顏色。
+      for (let v = y - 1; v <= y + h; v++)
+        for (let u = x - 1; u <= x + w; u++) {
+          const p = v * size + u;
+          if (!canvas[p]) (force[p] = target[p] ? 1 : 0), (body[p] = 1);
+        }
       messageFits = true;
       layoutScore = pick.score;
     }
@@ -130,7 +163,7 @@ function arrange(version, freeStart, message, icons, rand, font) {
     }
     if (!any) break;
   }
-  return { size, target, messageFits, placed, skipped, layoutScore };
+  return { size, target, messageFits, placed, skipped, layoutScore, force };
 }
 
 /**
@@ -140,10 +173,12 @@ function arrange(version, freeStart, message, icons, rand, font) {
  * @param {object} [o.font] parseFont 或 loadFont 的結果
  * @param {string[]} [o.icons] 可用的圖案名稱（ICON_NAMES），預設全部；空陣列表示不放
  * @param {boolean} [o.color] 圖案上色（都是夠深、掃得到的顏色）；文字與其餘模組維持墨色
+ * @param {boolean} [o.spill] 讓文字超出畫布、往整張碼的中央靠：蓋掉的模組靠糾錯救回來，
+ *   每個區塊最多用掉一半的糾錯能力。預設關閉（完全不犧牲糾錯）
  * @param {number} [o.seed] 換一個數字就換一張
  */
 export function pixelArt(text, o = {}) {
-  const { message = '', font, icons = ICON_NAMES, color = true, seed = 1, caseMode = 'smart' } = o;
+  const { message = '', font, icons = ICON_NAMES, color = true, spill = false, seed = 1, caseMode = 'smart' } = o;
   const { margin = 2, background = true, ink = '#111' } = o;
   const final = applyCase(text, caseMode);
   const first = fit(final, 'L');
@@ -160,7 +195,7 @@ export function pixelArt(text, o = {}) {
       if (fitAt && v > fitAt + 3) break;
       const f = fit(final, 'L', { minVersion: v });
       const freeStart = Math.min(spec(v, 'L').data * 8, f.bits.length + 4);
-      const a = arrange(v, freeStart, message, icons, rng(seed), font);
+      const a = arrange(v, freeStart, message, icons, rng(seed), font, spill);
       const good = a.messageFits && (a.placed >= 4 || !icons.length);
       // 都不理想時留最大的那個版本，畫布最寬。
       const r = good ? 10 + (a.layoutScore >> 1) : a.messageFits ? 1 : 0;
@@ -189,8 +224,18 @@ export function pixelArt(text, o = {}) {
         if (!!chosen.target[order[pos[d]]] !== !!flat[order[pos[d]]]) data[d >> 3] |= 0x80 >> (d & 7);
     }
     const modules = place(stream(data, version, 'L'), version, 'L', mask);
-    const score = measure(modules, size).corners;
-    if (!best || score < best.score) best = { modules, mask, score };
+    // 硬改超出畫布的模組，數一數每個區塊實際弄壞幾個碼字；剛好本來就是那個顏色的不算。
+    const broken = s.blocks.map(() => new Set());
+    if (chosen)
+      for (let k = 0; k < s.total * 8; k++) {
+        const p = order[k];
+        if (chosen.force[p] < 0 || chosen.force[p] === modules[p]) continue;
+        modules[p] = chosen.force[p];
+        broken[s.sent[k >> 3][0]].add(k >> 3);
+      }
+    const damage = Math.max(...broken.map((b) => b.size));
+    const score = damage * 1e6 + measure(modules, size).corners;
+    if (!best || score < best.score) best = { modules, mask, score, damage };
   }
 
   const art = chosen?.target ?? new Uint16Array(size * size);
@@ -206,6 +251,9 @@ export function pixelArt(text, o = {}) {
     svg,
     bytes: svg.length,
     icons: chosen?.placed ?? 0,
+    // 糾錯：最吃緊的那個區塊弄壞了幾個碼字、最多能救回幾個。damaged 為 0 表示完全沒犧牲。
+    damaged: best.damage,
+    correctable: Math.floor(s.ec / 2),
     messageFits: chosen ? chosen.messageFits : !message.trim(),
     skipped: chosen ? chosen.skipped : '',
     canvas: !!chosen,

@@ -30,7 +30,7 @@ for (const group of ['style', 'caseMode', 'objective', 'level']) {
   show();
 }
 document.querySelector('.app').dataset.style = state.style;
-for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles', 'writing', 'color'])
+for (const id of ['text', 'strategy', 'margin', 'background', 'crisp', 'message', 'doodles', 'writing', 'color', 'spill'])
   $(id).addEventListener('input', () => update());
 $('reroll').addEventListener('click', () => {
   state.seed++;
@@ -47,6 +47,7 @@ const options = () => ({
   message: $('writing').checked ? $('message').value : '',
   icons: $('doodles').checked ? undefined : [],
   color: $('color').checked,
+  spill: $('spill').checked,
 });
 
 // ---- 計算 ----------------------------------------------------------------
@@ -148,7 +149,9 @@ function handStats(r) {
     ['版本', `v${r.version}`, [`${r.size}×${r.size}，等級 ${r.level}，遮罩 ${r.mask}`]],
     ['SVG 大小', `${fmt(r.bytes)} B`, ['點陣排版']],
     ['圖案', fmt(r.icons), [r.canvas ? '每個像素就是一個模組' : '沒有畫布']],
-    ['糾錯', '完整', ['沒有犧牲任何碼字']],
+    r.damaged
+      ? ['糾錯', `用掉 ${r.damaged}/${r.correctable}`, ['文字蓋掉的碼字，其餘留給髒污']]
+      : ['糾錯', '完整', ['沒有犧牲任何碼字']],
   ];
 }
 

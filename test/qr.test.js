@@ -171,6 +171,7 @@ import { readFileSync } from 'node:fs';
 import { pixelArt, ICON_NAMES, icon, parseFont, needsFont } from '../public/lib/index.js';
 import { pixelLine } from '../public/lib/font.js';
 import { PALETTE } from '../public/lib/pixelart.js';
+import { rng } from '../public/lib/solver.js';
 
 const font = parseFont(readFileSync(new URL('../public/fonts/pixel7.bin', import.meta.url)).buffer);
 
@@ -230,4 +231,27 @@ test('pixel art is exactly on the modules and the code still scans', () => {
   assert.ok(!long.canvas && long.icons === 0);
   assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我' }).skipped, '掃我');
   assert.equal(pixelArt('https://qr.candy.moe', { message: '你😀好', font }).skipped, '😀');
+});
+
+test('lettering may spill over the canvas within half of the error correction', () => {
+  const texts = ['https://qr.candy.moe', 'https://github.com/candy999/qr-optimizer', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'];
+  let used = 0;
+  for (const text of texts)
+    for (const message of ['掃描我拉', '歡迎光臨', '謝謝惠顧 歡迎再來', 'Scan me!', ''])
+      for (let seed = 1; seed <= 2; seed++) {
+        const off = pixelArt(text, { message, seed, font });
+        assert.equal(off.damaged, 0, 'nothing is sacrificed unless asked');
+        const r = pixelArt(text, { message, seed, font, spill: true });
+        assert.equal(scan(r.modules, r.size), r.text, `${text.slice(8, 20)} / ${message} / ${seed}`);
+        assert.ok(r.damaged <= Math.floor(r.correctable / 2), `${r.damaged} of ${r.correctable}`);
+        assert.ok(r.messageFits && r.version <= off.version);
+        for (let p = 0; p < r.art.length; p++) if (r.art[p]) assert.equal(r.modules[p], 1);
+        used += r.damaged;
+        // 再多弄壞幾個模組也還掃得到：留下的那一半糾錯是真的。
+        const dirty = Uint8Array.from(r.modules);
+        const rand = rng(seed);
+        for (let k = 0; k < 3; k++) dirty[Math.floor(rand() * r.size) * r.size + Math.floor(rand() * r.size)] ^= 1;
+        assert.equal(scan(dirty, r.size), r.text, 'still scans with extra damage');
+      }
+  assert.ok(used > 0, 'the option is actually used');
 });
