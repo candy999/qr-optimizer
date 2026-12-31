@@ -74,37 +74,44 @@ function arrange(version, freeStart, message, icons, rand, font) {
   const clean = [...message].filter(known).join('').trim();
   const skipped = [...new Set([...message].filter((c) => !known(c)))].join('');
   let messageFits = !clean;
+  let layoutScore = 7;
   if (clean) {
     let cx = 0, cy = 0, count = 0;
     for (let p = 0; p < canvas.length; p++) if (canvas[p]) (cx += p % size), (cy += Math.floor(p / size)), count++;
     cx /= count || 1;
     cy /= count || 1;
     const length = [...clean].length;
-    // 先試不把英數單字切開的排法，真的放不下才切。
+    // 把放得下的排法都算一遍，挑最好看的：不切開英數單字 > 不排成細長直條 > 字大。
+    // 四個字就會排成 2×2 的方塊，而不是一字一行。
     const splits = (lines) => lines.some((l, i) => i && /[A-Za-z0-9]$/.test(lines[i - 1]) && /^[A-Za-z0-9]/.test(l) && !clean.includes(lines[i - 1] + ' ' + l));
-    search: for (const [scale, allowSplit] of [[2, false], [1, false], [2, true], [1, true]])
+    let pick = null;
+    for (const scale of [2, 1])
       for (let n = length; n >= 1; n--) {
         const wrapped = wrap(clean, n);
-        if (n < length && wrapped.length === wrap(clean, n + 1).length) continue;
-        if (!allowSplit && splits(wrapped)) continue;
         const rows = wrapped.map((t) => pixelLine(font, t, scale));
         const w = Math.max(...rows.map((r) => r.w));
         const h = rows.reduce((a, r) => a + r.h + scale, -scale);
+        const score = (splits(wrapped) ? 0 : 4) + (h > w * 1.6 ? 0 : 2) + (scale === 2 ? 1 : 0);
+        // 同分時挑最緊湊的（長邊最短），「掃描／我拉」勝過「掃描我／拉」。
+        if (pick && (pick.score > score || (pick.score === score && Math.max(pick.w, pick.h) <= Math.max(w, h)))) continue;
         const found = spots(canvas, body, size, w, h);
-        if (!found.length) continue;
-        const [x, y] = found.reduce((a, b) =>
-          Math.hypot(b[0] + w / 2 - cx, b[1] + h / 2 - cy) < Math.hypot(a[0] + w / 2 - cx, a[1] + h / 2 - cy) ? b : a,
-        );
-        let top = y;
-        for (const r of rows) {
-          put(r, x + Math.floor((w - r.w) / 2), top, 1);
-          top += r.h + scale;
-        }
-        // 行與行之間的空白也算佔用，圖案不會擠進字裡。
-        for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) body[v * size + u] = 1;
-        messageFits = true;
-        break search;
+        if (found.length) pick = { score, rows, w, h, found, scale };
       }
+    if (pick) {
+      const { rows, w, h, found, scale } = pick;
+      const [x, y] = found.reduce((a, b) =>
+        Math.hypot(b[0] + w / 2 - cx, b[1] + h / 2 - cy) < Math.hypot(a[0] + w / 2 - cx, a[1] + h / 2 - cy) ? b : a,
+      );
+      let top = y;
+      for (const r of rows) {
+        put(r, x + Math.floor((w - r.w) / 2), top, 1);
+        top += r.h + scale;
+      }
+      // 行與行之間的空白也算佔用，圖案不會擠進字裡。
+      for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) body[v * size + u] = 1;
+      messageFits = true;
+      layoutScore = pick.score;
+    }
   }
 
   // 圖案：把畫布鋪滿。大的先放，每一輪每種最多一個；剩下的縫用小圖補。
@@ -123,7 +130,7 @@ function arrange(version, freeStart, message, icons, rand, font) {
     }
     if (!any) break;
   }
-  return { size, target, messageFits, placed, skipped };
+  return { size, target, messageFits, placed, skipped, layoutScore };
 }
 
 /**
@@ -144,19 +151,27 @@ export function pixelArt(text, o = {}) {
   let bits = first.bits;
   let version = first.version;
   if (first.version <= CANVAS_MAX) {
-    // 從放得下內容的最小版本往上找，直到訊息寫得下、且至少放得進一個圖案。
+    // 從放得下內容的最小版本往上找，直到訊息寫得下、且放得進幾個圖案。
+    // 寫得下之後再多看幾個版本：如果大一點才能不排成細長直條、不切開單字，就用大的。
+    // 字的大小不算在內，不會只為了把字放大就換成更密的碼。
+    let fitAt = 0;
+    let rank = -1;
     for (let v = first.version; v <= CANVAS_MAX; v++) {
+      if (fitAt && v > fitAt + 3) break;
       const f = fit(final, 'L', { minVersion: v });
       const freeStart = Math.min(spec(v, 'L').data * 8, f.bits.length + 4);
       const a = arrange(v, freeStart, message, icons, rng(seed), font);
       const good = a.messageFits && (a.placed >= 4 || !icons.length);
       // 都不理想時留最大的那個版本，畫布最寬。
-      if (!chosen || good || a.messageFits || !chosen.messageFits) {
+      const r = good ? 10 + (a.layoutScore >> 1) : a.messageFits ? 1 : 0;
+      if (!chosen || r > rank || (r === rank && r < 10)) {
         chosen = a;
         bits = f.bits;
         version = v;
+        rank = r;
       }
-      if (good) break;
+      if (good && !fitAt) fitAt = v;
+      if (good && a.layoutScore >= 6) break;
     }
   }
   const s = spec(version, 'L');

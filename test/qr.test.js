@@ -214,6 +214,16 @@ test('pixel art is exactly on the modules and the code still scans', () => {
   assert.ok(lively.icons >= 8 && lively.svg.includes(PALETTE[0]), 'icons fill the canvas');
   assert.ok(hi.art.reduce((a, v) => a + v, 0) > 40);
   assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我', font, icons: [] }).icons, 0);
+  const box = (r) => {
+    const xs = [], ys = [];
+    r.art.forEach((v, p) => v === 1 && (xs.push(p % r.size), ys.push(Math.floor(p / r.size))));
+    return [Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1];
+  };
+  for (const text of ['https://qr.candy.moe', 'https://example.com/menu'])
+    for (const message of ['掃描我拉', '歡迎光臨']) {
+      const [w, h] = box(pixelArt(text, { message, font }));
+      assert.ok(w === h && (w === 15 || w === 30), `four characters make a 2x2 square (${w}x${h})`);
+    }
   const wide = pixelArt('https://qr.candy.moe', { message: '謝謝惠顧 歡迎再來', font });
   assert.ok(wide.messageFits && wide.version > 5, 'long messages move to a bigger, multi-block version');
   const long = pixelArt(randomText(600, MIXED), { message: '掃我', font });
