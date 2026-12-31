@@ -188,11 +188,15 @@ test('pixel font has the glyphs and they are 7x7', () => {
 });
 
 test('icons are small rectangles of pixels', () => {
-  assert.ok(ICON_NAMES.length >= 35);
+  assert.ok(ICON_NAMES.length >= 100);
   for (const name of ICON_NAMES) {
     const { cells, w, h } = icon(name);
     assert.ok(w <= 7 && h <= 7 && cells.length >= 1, name);
     for (const [x, y] of cells) assert.ok(x < w && y < h);
+    // 不能有長得像定位圖形的 1:1:3:1:1（深淺深深深淺深），掃描器會被騙。
+    const grid = Array.from({ length: h }, (_, y) => Array.from({ length: w }, (_, x) => (cells.some((c) => c[0] === x && c[1] === y) ? '#' : '.')).join(''));
+    const cols = Array.from({ length: w }, (_, x) => grid.map((r) => r[x]).join(''));
+    for (const line of [...grid, ...cols]) assert.ok(!line.includes('#.###.#'), `${name} looks like a finder pattern`);
   }
 });
 
@@ -212,7 +216,7 @@ test('pixel art is exactly on the modules and the code still scans', () => {
   const hi = pixelArt('https://qr.candy.moe', { message: '掃我', font });
   assert.ok(hi.messageFits && hi.icons >= 4 && hi.skipped === '');
   const lively = pixelArt('https://qr.candy.moe', { font });
-  assert.ok(lively.icons >= 8 && lively.svg.includes(PALETTE[0]), 'icons fill the canvas');
+  assert.ok(lively.icons >= 4 && lively.svg.includes(PALETTE[0]), 'icons fill the canvas');
   assert.ok(hi.art.reduce((a, v) => a + v, 0) > 40);
   assert.equal(pixelArt('https://qr.candy.moe', { message: '掃我', font, icons: [] }).icons, 0);
   const box = (r) => {

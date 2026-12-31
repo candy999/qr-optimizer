@@ -147,22 +147,24 @@ function arrange(version, freeStart, message, icons, rand, font, spill) {
     }
   }
 
-  // 圖案：把畫布鋪滿。大的先放，每一輪每種最多一個；剩下的縫用小圖補。
+  // 圖案：把畫布鋪滿。先放真正的圖（每一輪每種最多一個，順序隨機），
+  // 一個都放不下了才用小碎塊補縫，畫面才不會被碎塊佔滿。
   // 位置一律取最靠左上的空位，圖案才會一個挨一個，不留大片空白。
-  const pool = icons.map((name) => ({ shape: icon(name), tie: rand() }));
-  pool.sort((a, b) => (b.shape.w * b.shape.h > 9) - (a.shape.w * a.shape.h > 9) || a.tie - b.tie);
+  const pool = icons.map((name) => ({ shape: icon(name), tie: rand() })).sort((a, b) => a.tie - b.tie);
+  const big = (p) => p.shape.cells.length >= 9 && p.shape.w >= 4 && p.shape.h >= 4;
   let placed = 0;
-  for (let round = 0; round < 40; round++) {
-    let any = false;
-    for (const { shape } of pool) {
-      const found = spots(canvas, body, size, shape.w, shape.h);
-      if (!found.length) continue;
-      const [x, y] = found[0];
-      put(shape, x, y, 2 + placed++);
-      any = true;
+  for (const group of [pool.filter(big), pool.filter((p) => !big(p))])
+    for (let round = 0; round < 40; round++) {
+      let any = false;
+      for (const { shape } of group) {
+        const found = spots(canvas, body, size, shape.w, shape.h);
+        if (!found.length) continue;
+        const [x, y] = found[0];
+        put(shape, x, y, 2 + placed++);
+        any = true;
+      }
+      if (!any) break;
     }
-    if (!any) break;
-  }
   return { size, target, messageFits, placed, skipped, layoutScore, force };
 }
 
